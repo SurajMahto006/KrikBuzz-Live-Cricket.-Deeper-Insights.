@@ -1,5 +1,11 @@
 import type { Server as HttpServer } from 'node:http';
-import type { MatchBall, WsBallMessage, WsMessageEnvelope } from '@krikbuzz/shared';
+import type {
+  ChatMessageDto,
+  MatchBall,
+  WsBallMessage,
+  WsChatMessage,
+  WsMessageEnvelope,
+} from '@krikbuzz/shared';
 import { WebSocket, WebSocketServer } from 'ws';
 
 const MATCH_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -20,6 +26,7 @@ export interface WebSocketHubOptions {
 export interface WebSocketHub {
   readonly wss: WebSocketServer;
   broadcastBall(ball: MatchBall): void;
+  broadcastChat(message: ChatMessageDto): void;
   getClientCount(matchId?: string): number;
   close(): Promise<void>;
 }
@@ -300,6 +307,27 @@ export function attachWebSocketServer(
         if (safeSend(entry.socket, serialized)) {
           entry.lastSentSeq = message.seq;
         }
+      }
+    },
+
+    broadcastChat(message) {
+      const room = rooms.get(message.matchId);
+      if (!room || room.size === 0) return;
+
+      const event: WsChatMessage = {
+        type: 'chat',
+        matchId: message.matchId,
+        timestamp: new Date().toISOString(),
+        message,
+      };
+      const serialized = JSON.stringify(event);
+
+      for (const entry of Array.from(room)) {
+        if (entry.socket.readyState !== WebSocket.OPEN) {
+          removeFromRoom(entry);
+          continue;
+        }
+        safeSend(entry.socket, serialized);
       }
     },
 

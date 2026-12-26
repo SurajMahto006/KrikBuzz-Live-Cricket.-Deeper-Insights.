@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './lib/prisma.js';
+import { chatService } from './services/chat.service.js';
 import { matchService } from './services/match.service.js';
 import { createMatchSimulator } from './services/simulator.service.js';
 import { attachWebSocketServer } from './ws/server.js';
@@ -14,6 +15,10 @@ const wsHub = attachWebSocketServer(server, {
 
 matchService.setBallListener((ball) => {
   wsHub.broadcastBall(ball);
+});
+
+chatService.setMessageListener((message) => {
+  wsHub.broadcastChat(message);
 });
 
 const simulatorEnabled =
@@ -68,6 +73,7 @@ async function shutdown(signal: string): Promise<void> {
   }
 
   matchService.setBallListener(null);
+  chatService.setMessageListener(null);
   await wsHub.close();
 
   await new Promise<void>((resolve, reject) => {

@@ -2,7 +2,8 @@
 
 ## 1. Current Status
 
-**Pending.** No AI SDK, prompt pipelines, or Gemini calls are implemented in Phase 1. `GEMINI_API_KEY` is declared in `.env.example` and validated as optional in `apps/api/src/config/env.ts` so the app runs cleanly without AI credentials during Phase 1.
+- **AI Chat Moderation (Phase 5):** **Implemented & verified via unit/mocked-provider tests and fail-closed live Neon check.** Uses Node's built-in `fetch` against Gemini REST `generateContent` (`gemini-2.5-flash`, `x-goog-api-key` header, `4000ms` timeout, `128` max output tokens, strict JSON Zod validation, zero PII). `GEMINI_API_KEY` is currently **not set** in `apps/api/.env`, so non-rule-blocked chat messages explicitly fail closed with HTTP `503 MODERATION_UNAVAILABLE` rather than bypassing moderation.
+- **AI Commentary & Ask the Match (Phase 6):** **Pending.**
 
 ## 2. Planned AI Capabilities
 

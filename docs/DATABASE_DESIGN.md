@@ -10,6 +10,7 @@ Schema location: [apps/api/prisma/schema.prisma](../apps/api/prisma/schema.prism
 - **Initial PostgreSQL migration (`20261226144951_init`):** **Created and applied to Neon** via `DIRECT_URL`.
 - **Phase 3 migration (`20261226145432_phase3_match_engine`):** **Created and applied to Neon** via `DIRECT_URL` (additive columns only; zero destructive DDL).
 - **Phase 4 migration (`20261226150803_phase4_predictions_leaderboard`):** **Created and applied to Neon** via `DIRECT_URL` (adds `PredictionStatus` enum and `predictions` table with unique constraint `(user_id, match_id, innings, over)` and indexes).
+- **Phase 5 migration (`20261226151454_phase5_fan_chat`):** **Created and applied to Neon** via `DIRECT_URL` (adds `chat_messages` table with indexes on `(match_id, created_at)` and `(user_id, created_at)`).
 - **Prisma Client generation (`prisma generate`):** **Passed** (`v6.19.3`).
 - **Live Neon verification:** **Passed** (`users`, `matches`, `balls`, `_prisma_migrations`, `Role` enum `["fan", "admin"]`, unique index `balls_match_id_sequence_number_key`, concurrent `SELECT ... FOR UPDATE` sequencing `[1..5]`, wide/no-ball legal-ball invariance, and simulator DB lease locking; synthetic test records cleaned up).
 
@@ -68,10 +69,16 @@ To provision an `admin` account safely once PostgreSQL is running:
 - Unique constraint: `@@unique([userId, matchId, innings, over])`.
 - Indexes: `@@index([matchId, innings, over, status])`, `@@index([matchId, userId])`.
 
-## 4. Planned Phase 5+ Models (Pending)
+### `ChatMessage` (`chat_messages`) — Phase 5
+- `id` (`String`, PK, `cuid()`), `matchId` (`match_id`, FK → `matches.id`, `ON DELETE CASCADE`), `userId` (`user_id`, FK → `users.id`, `ON DELETE CASCADE`).
+- `text` (`String`, only moderation-approved messages stored).
+- `moderationSource` (`moderation_source`, `String`, e.g. `'gemini'`).
+- `createdAt` (`created_at`).
+- Indexes: `@@index([matchId, createdAt])`, `@@index([userId, createdAt])`.
 
-To be added via incremental Prisma migrations:
-- **`ChatMessage` (`chat_messages`)** — indexed on `(matchId, createdAt)`, with moderation status and reason.
+## 4. Planned Phase 6+ Models (Pending)
+
+To be added only if needed for commentary/Ask the Match caching or auditing.
 - **`AiInteraction` (optional)** — cache/audit log for commentary or Ask the Match if needed.
 
 ## 5. Invariants & Safety Rules

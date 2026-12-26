@@ -30,6 +30,6 @@ This document extends [WEBSOCKET_CONTRACT.md](WEBSOCKET_CONTRACT.md) with the im
 | `connection.ack` | Server → Client | **Implemented & Verified** |
 | `ball` | Server → Client | **Implemented & Verified** (both live and replayed, strictly increasing `seq`) |
 | `error` | Server → Client | **Implemented & Verified** (validation, malformed JSON, replay errors) |
+| `chat` | Server → Client | **Implemented & Verified** (match-scoped, emitted post-commit with `{ type: "chat", matchId, timestamp, message }`) |
 | `match.status` | Server → Client | **Pending** |
 | `prediction.settled` | Server → Client | **Pending** |
-| `chat.message` | Server → Client | **Pending** |

@@ -119,7 +119,29 @@ All responses use `application/json`. Error responses follow the centralized for
   Never exposes `email` or `passwordHash`.
 - **Tie-breaking:** `totalPoints DESC`, `correctPredictions DESC`, `totalPredictions ASC`, `displayName ASC`, `userId ASC`.
 
-## 2. Planned Endpoints (Phase 5+)
+### `POST /api/matches/:id/chat`
+- **Auth:** Bearer JWT with role **`fan` only** (`401 AUTH_REQUIRED` if missing/invalid, `403 FORBIDDEN` for `admin`).
+- **Status:** **Implemented and verified** (unit tests + live Neon persistence & fail-closed checks; live Gemini call pending `GEMINI_API_KEY`).
+- **Request Body:** `{ "text": "Great shot!" }` (trimmed, `1–500` chars).
+- **Rate Limit:** Maximum **`5` messages per user per `10` seconds** (process-local concurrency-safe sliding window; returns `429 RATE_LIMITED` + `Retry-After` header).
+- **Moderation:** Deterministic abuse filter (`422 MESSAGE_REJECTED`) runs first, followed by Gemini REST moderation (`4s` timeout, strict JSON validation, no PII). Fails closed with `503 MODERATION_UNAVAILABLE` if `GEMINI_API_KEY` is missing, times out, errors, or returns malformed JSON. Rejected/failed messages are never persisted or broadcast.
+- **Response (`201 Created`):**
+  ```json
+  {
+    "message": {
+      "id": "...",
+      "matchId": "demo",
+      "userId": "...",
+      "displayName": "Aarav",
+      "text": "Great shot!",
+      "createdAt": "..."
+    }
+  }
+  ```
+  Never exposes `email`, `passwordHash`, or tokens. Broadcasts `{ "type": "chat", "matchId": "...", "timestamp": "...", "message": { ... } }` over `/ws` strictly after DB commit.
+- **Errors:** `400 VALIDATION_ERROR`, `400 INVALID_MATCH_ID`, `401 AUTH_REQUIRED`, `403 FORBIDDEN`, `404 MATCH_NOT_FOUND`, `422 MESSAGE_REJECTED`, `429 RATE_LIMITED`, `503 MODERATION_UNAVAILABLE`.
+
+## 2. Planned Endpoints (Phase 6+)
 
 All routes below are **Pending**:
 

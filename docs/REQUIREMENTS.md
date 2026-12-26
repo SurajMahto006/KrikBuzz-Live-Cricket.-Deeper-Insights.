@@ -34,8 +34,8 @@ This document tracks exact functional and non-functional requirements from the I
 | FR-09 | WS Broadcast & Reconnect Replay | Broadcast live `type: "ball"` frames to match rooms; replay `sequence_number > since` from Neon with buffered dedup handoff | **Implemented & Verified** (50-client fan-out loopback max `23.482 ms` + replay/live handoff race + live Neon replay) |
 | FR-10 | Over-Based Predictions | `POST /api/matches/:id/predictions` (fan only, buckets `0-5`/`6-10`/`11+`, `0`-indexed `over`), `FOR UPDATE` locking vs first ball (incl. wides/no-balls), duplicate prevention, exact `10` / adjacent `3` / miss `0` scored once on completed 6-legal-ball overs | **Implemented & Verified** (unit + live Neon race/restart checks) |
 | FR-11 | Leaderboard | `GET /api/matches/:id/leaderboard` with rank, display name, total points, correct predictions, total predictions, deterministic tie-breaking | **Implemented & Verified** (unit + live Neon restart check) |
-| FR-12 | Realtime Fan Chat | Match-scoped realtime chat with persistence and rate limits | **Pending** |
-| FR-13 | AI Chat Moderation | Screen chat messages via Gemini (with safe fallback) to block/flag abusive content | **Pending** |
+| FR-12 | Realtime Fan Chat | `POST /api/matches/:id/chat` (fan only, max `500` chars), concurrency-safe rate limit (`5` msgs / `10s` per user, `429`), PostgreSQL persistence, native WS `type: "chat"` broadcast to match room post-commit | **Implemented & Verified** (unit + live Neon persistence/policy checks) |
+| FR-13 | AI Chat Moderation | Deterministic pre-screen (`422`) + Gemini REST moderation (`4s` timeout, `128` output tokens, JSON validated, no PII); fails closed (`503 MODERATION_UNAVAILABLE`) on timeout/error/malformed output/missing key | **Implemented & Verified** (`GEMINI_API_KEY` not configured locally — live Gemini call pending user key) |
 | FR-14 | AI Commentary | Generate concise cricket commentary for deliveries/overs using Gemini | **Pending** |
 | FR-15 | Ask the Match | Grounded Q&A endpoint answering fan questions strictly from stored match state & balls | **Pending** |
 

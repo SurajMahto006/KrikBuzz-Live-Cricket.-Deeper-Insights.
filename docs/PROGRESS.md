@@ -1,6 +1,6 @@
 # Project Progress — Krikbuzz Live
 
-Last updated: `2026-12-26` (Phase 4: Complete & Verified on Neon PostgreSQL)
+Last updated: `2026-12-26` (Phase 5: Complete — Live Gemini Verification Pending `GEMINI_API_KEY`)
 
 ## Current Phase Summary
 
@@ -9,34 +9,32 @@ Last updated: `2026-12-26` (Phase 4: Complete & Verified on Neon PostgreSQL)
 - **Phase 2 (Database Foundation + Authentication):** Complete & verified on Neon (uncommitted).
 - **Phase 3 (Live Match Engine + Real-Time WebSocket):** Complete & closeout-reviewed on Neon (uncommitted).
 - **Phase 4 (Predictions & Leaderboard):** Complete & verified on Neon (uncommitted).
+- **Phase 5 (Persistent Fan Chat & AI Moderation):** Complete & verified (uncommitted; `GEMINI_API_KEY` not configured locally so live Gemini API call is pending).
 
-## Phase 4 — Implemented and Verified
+## Phase 5 — Implemented and Verified
 
 ### Live Neon PostgreSQL Verification (`PostgreSQL 18.7`, `neondb`)
-- [x] Additive migration `20261226150803_phase4_predictions_leaderboard` created and applied via `DIRECT_URL`.
+- [x] Additive migration `20261226151454_phase5_fan_chat` created and applied via `DIRECT_URL`.
 - [x] Prisma Client `v6.19.3` regenerated and `prisma validate` passed.
-- [x] `POST /api/matches/:id/predictions` verified: fan allowed (`201`), admin rejected (`403`), duplicate rejected (`409`).
-- [x] Over locking verified after illegal `WIDE` first ball (`409 OVER_ALREADY_STARTED`).
-- [x] Real PostgreSQL `SELECT ... FOR UPDATE` race test verified (`ball won lock, late prediction rejected`).
-- [x] Incomplete over (`5` legal balls + wide) remained unscored; completing 6th legal ball scored exactly once (`secondSettleCount === 0`).
-- [x] `GET /api/matches/:id/leaderboard` persisted identically across a full API process restart (deterministic ranking verified).
-- [x] Isolated test match and synthetic users cleaned up afterward.
+- [x] `prismaChatRepository.createMessage` persisted messages and returned PII-free `ChatMessageDto` (`displayName` only, no `email`/`passwordHash`).
+- [x] Live HTTP checks against built `apps/api/dist/server.js`:
+  - Abusive text blocked deterministically with `422 MESSAGE_REJECTED` (not persisted).
+  - Clean text with missing `GEMINI_API_KEY` explicitly failed closed with `503 MODERATION_UNAVAILABLE` (not persisted).
+  - Isolated test match and synthetic user cleaned up afterward.
 
 ### Local Automated Tests & Static Checks
-- [x] `apps/api/src/__tests__/predictions.test.ts`: **6/6 passed** (bucket mapping, exact `10` / adjacent `3` / miss `0`, deterministic tie-breaking, fan-only auth, invalid bucket/over/innings, duplicates, wide lock, completed innings/match rejection, incomplete over guard, ranked leaderboard).
-- [x] `apps/api/src/__tests__/match-realtime.test.ts`: **10/10 passed** (regression check after hooking over settlement into `recordBallAtomic`).
-- [x] `npm run typecheck`, `npm run lint`, `npm run build:shared`, `npm run build:api`: **passed** (exit `0`).
+- [x] `apps/api/src/__tests__/chat.test.ts`: **9/9 passed** (fan-only auth, empty/oversized/unknown match validation, `422` abusive block with no persist/broadcast, `503` timeout/error/malformed/missing-key fail-closed policy, Gemini request header/no-PII verification, `5 msgs / 10s` sequential + concurrent `Promise.all` rate limit with `Retry-After`, cross-match WS room isolation with `type: "chat"`).
+- [x] `apps/api/src/__tests__/match-realtime.test.ts`: **10/10 passed** (ball WS broadcast, replay, and handoff regression check).
+- [x] `npm run prisma:validate`, `npm run typecheck`, `npm run lint`, `npm run build:shared`, `npm run build:api`: **passed** (exit `0`).
 
 ## Notes / Limitations
 
-- `over` is **0-indexed** (`0` = 1st over, `2` = 3rd over) to stay consistent with `Ball.over` and `@krikbuzz/shared`.
-- No WebSocket `prediction.settled` event emitted yet (REST `GET /api/matches/:id/leaderboard` returns authoritative persisted state; Phase 3 WS architecture left unchanged).
-- Incomplete partial overs (e.g. innings ending at `4.3` overs due to all-out or chase win) are intentionally left unscored per spec.
+- **`GEMINI_API_KEY` is not set in `apps/api/.env`:** Deterministic abuse screening (`422`) works immediately, and Gemini REST integration is implemented and unit-tested against mocked responses. Without a real `GEMINI_API_KEY`, non-rule-blocked chat messages intentionally fail closed with `503 MODERATION_UNAVAILABLE` so unmoderated content can never slip through.
+- **Process-local rate limiter:** Sliding window (`5` msgs / `10s` per `userId`) is concurrency-safe inside a single Node.js instance; horizontal scaling across multiple instances would require a shared store (e.g., Redis or PostgreSQL table).
 - Existing `npm audit` findings (`8` unchanged) and `&pgbouncer=true` pooled-URL recommendation remain noted.
 
-## Pending (Phase 5+)
+## Pending (Phase 6+)
 
-- [ ] Realtime fan chat with Gemini AI moderation (plus safe fallback).
-- [ ] AI commentary generation and grounded Ask the Match Q&A.
+- [ ] Configure real `GEMINI_API_KEY` in `apps/api/.env` and verify live Gemini moderation end-to-end.
+- [ ] AI-generated commentary and grounded Ask the Match Q&A (Phase 6).
 - [ ] Frontend live match centre UI (scoreboard, ball feed, WS client, predictions, leaderboard, chat, AI).
-- [ ] Additional admin endpoints for match lifecycle / manual scoring.
