@@ -1,0 +1,45 @@
+{
+  "name": "krikbuzz-live",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Real-time cricket match centre foundation — India AI Open Round 2",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "npm run build:shared && concurrently -n api,web -c cyan,green \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "npm run dev --workspace=@krikbuzz/api",
+    "dev:web": "npm run dev --workspace=@krikbuzz/web",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "build:shared": "npm run build --workspace=@krikbuzz/shared",
+    "build:api": "npm run build --workspace=@krikbuzz/api",
+    "build:web": "npm run build --workspace=@krikbuzz/web",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,css}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md,css}\"",
+    "test": "npm run build:shared && npm run test --workspaces --if-present",
+    "prisma:generate": "npm run prisma:generate --workspace=@krikbuzz/api",
+    "prisma:validate": "npm run prisma:validate --workspace=@krikbuzz/api",
+    "prisma:migrate:dev": "npm run prisma:migrate:dev --workspace=@krikbuzz/api",
+    "prisma:migrate:deploy": "npm run prisma:migrate:deploy --workspace=@krikbuzz/api",
+    "prisma:studio": "npm run prisma:studio --workspace=@krikbuzz/api"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.0",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.25.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.19",
+    "globals": "^16.0.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.31.0"
+  }
+}
