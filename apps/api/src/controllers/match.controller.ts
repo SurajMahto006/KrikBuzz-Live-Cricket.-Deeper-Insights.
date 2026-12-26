@@ -88,8 +88,9 @@ export function createMatchController(
         matchService: service,
       });
 
+      let ball;
       try {
-        const ball = await simulator.runSingleTick();
+        ball = await simulator.runSingleTick();
         if (!ball) {
           throw new AppError(
             'Simulator is currently busy processing this match',
@@ -97,11 +98,12 @@ export function createMatchController(
             'SIMULATOR_BUSY',
           );
         }
-        const match = await service.getMatchById(matchId);
-        res.status(201).json({ match, ball });
       } finally {
         await simulator.stop();
       }
+
+      const match = await service.getMatchById(matchId);
+      res.status(201).json({ match, ball });
     },
   };
 }

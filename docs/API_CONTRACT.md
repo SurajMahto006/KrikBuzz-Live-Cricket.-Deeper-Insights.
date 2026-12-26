@@ -84,6 +84,13 @@ All responses use `application/json`. Error responses follow the centralized for
 - **Response (`200 OK`):** `{ "balls": [ MatchBall, ... ] }` containing all persisted balls with `sequenceNumber > since`, ordered ascending.
 - **Errors:** `400 INVALID_MATCH_ID`, `400 INVALID_SINCE`, `404 MATCH_NOT_FOUND`.
 
+### `POST /api/matches/:id/simulate`
+- **Auth:** Bearer JWT with role **`admin`** (`401 AUTH_REQUIRED` if missing/invalid, `403 FORBIDDEN` for `fan`).
+- **Status:** **Implemented and verified** (unit tests + live Neon check; reuses existing `createMatchSimulator` lease/cursor/broadcast architecture).
+- **Behavior:** Advances one scripted delivery atomically (ensuring `demo` exists if `:id === "demo"`), broadcasts `type: "ball"` post-commit, and releases its temporary lease immediately.
+- **Response (`201 Created`):** `{ "match": MatchSummary, "ball": MatchBall }`.
+- **Errors:** `400 INVALID_MATCH_ID`, `401 AUTH_REQUIRED`, `403 FORBIDDEN`, `404 MATCH_NOT_FOUND`, `409 MATCH_FINISHED`, `409 SIMULATOR_BUSY`, `409 SIMULATOR_EXHAUSTED`.
+
 ## 2. Planned Endpoints (Phase 4+)
 
 All routes below are **Pending**:
