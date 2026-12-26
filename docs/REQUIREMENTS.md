@@ -32,8 +32,8 @@ This document tracks exact functional and non-functional requirements from the I
 | FR-07 | Ball Ingestion & Simulator | Transactional `SELECT ... FOR UPDATE` persistence before broadcast, admin-only `POST /api/matches/:id/simulate`, deterministic `demo` 5-over fixture (`2.5s` default interval), cursor persistence, DB lease lock | **Implemented & Verified** (full 67-ball two-innings completion + restart safety + admin endpoint verified) |
 | FR-08 | Live Scoreboard & Feed UI | Score totals, overs, wickets, extras, and ball-by-ball commentary UI driven by real API + WS | **Pending** |
 | FR-09 | WS Broadcast & Reconnect Replay | Broadcast live `type: "ball"` frames to match rooms; replay `sequence_number > since` from Neon with buffered dedup handoff | **Implemented & Verified** (50-client fan-out loopback max `23.482 ms` + replay/live handoff race + live Neon replay) |
-| FR-10 | Over-Based Predictions | Submit prediction per match/over before lock; settle outcomes when over completes | **Pending** |
-| FR-11 | Leaderboard | Aggregate fan prediction points and expose ranked leaderboard | **Pending** |
+| FR-10 | Over-Based Predictions | `POST /api/matches/:id/predictions` (fan only, buckets `0-5`/`6-10`/`11+`, `0`-indexed `over`), `FOR UPDATE` locking vs first ball (incl. wides/no-balls), duplicate prevention, exact `10` / adjacent `3` / miss `0` scored once on completed 6-legal-ball overs | **Implemented & Verified** (unit + live Neon race/restart checks) |
+| FR-11 | Leaderboard | `GET /api/matches/:id/leaderboard` with rank, display name, total points, correct predictions, total predictions, deterministic tie-breaking | **Implemented & Verified** (unit + live Neon restart check) |
 | FR-12 | Realtime Fan Chat | Match-scoped realtime chat with persistence and rate limits | **Pending** |
 | FR-13 | AI Chat Moderation | Screen chat messages via Gemini (with safe fallback) to block/flag abusive content | **Pending** |
 | FR-14 | AI Commentary | Generate concise cricket commentary for deliveries/overs using Gemini | **Pending** |

@@ -3,7 +3,8 @@ import type { Prisma } from '@prisma/client';
 import { AppError } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
 import { DEMO_MATCH_CONFIG } from '../services/demo-match.fixture.js';
-import { applyDelivery, formatOvers, computeRunRate, type DeliveryInput } from '../services/scoring.js';
+import { applyDelivery, BALLS_PER_OVER, formatOvers, computeRunRate, type DeliveryInput } from '../services/scoring.js';
+import { settleCompletedOverPredictionsInTx } from './prediction.repository.js';
 
 export interface MatchRow {
   id: string;
@@ -268,6 +269,11 @@ export const prismaMatchRepository: MatchRepository = {
               : locked.simulatorCursor,
           },
         });
+
+        // Score predictions atomically ONLY when a full 6-legal-ball over completes.
+        if (ball.isLegal && ball.totalLegalBalls % BALLS_PER_OVER === 0) {
+          await settleCompletedOverPredictionsInTx(tx, locked.id, ball.innings, ball.over);
+        }
 
         return { match, ball };
       },

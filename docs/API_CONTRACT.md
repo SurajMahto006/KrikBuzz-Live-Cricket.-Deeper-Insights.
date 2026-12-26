@@ -91,7 +91,35 @@ All responses use `application/json`. Error responses follow the centralized for
 - **Response (`201 Created`):** `{ "match": MatchSummary, "ball": MatchBall }`.
 - **Errors:** `400 INVALID_MATCH_ID`, `401 AUTH_REQUIRED`, `403 FORBIDDEN`, `404 MATCH_NOT_FOUND`, `409 MATCH_FINISHED`, `409 SIMULATOR_BUSY`, `409 SIMULATOR_EXHAUSTED`.
 
-## 2. Planned Endpoints (Phase 4+)
+### `POST /api/matches/:id/predictions`
+- **Auth:** Bearer JWT with role **`fan` only** (`401 AUTH_REQUIRED` if missing/invalid, `403 FORBIDDEN` for `admin`).
+- **Status:** **Implemented and verified** (unit tests + live Neon race & persistence checks).
+- **Request Body:**
+  ```json
+  { "innings": 1, "over": 2, "bucket": "6-10" }
+  ```
+  - `innings`: `1` or `2`.
+  - `over`: **0-indexed** integer (`0 <= over < totalOvers`, matching `Ball.over` — e.g., `0` is the 1st over, `2` is the 3rd over).
+  - `bucket`: `"0-5" | "6-10" | "11+"`.
+- **Locking & Rules:** Serialized via PostgreSQL `SELECT ... FOR UPDATE` on `matches`. Rejects completed matches, completed innings, duplicates (`@@unique([userId, matchId, innings, over])`), and overs with any persisted delivery (including wides/no-balls).
+- **Response (`201 Created`):** `{ "prediction": PredictionDto }` (initially `status: "PENDING"`).
+- **Errors:** `400 VALIDATION_ERROR`, `400 INVALID_MATCH_ID`, `400 INVALID_OVER`, `401 AUTH_REQUIRED`, `403 FORBIDDEN`, `404 MATCH_NOT_FOUND`, `409 MATCH_FINISHED`, `409 INNINGS_COMPLETED`, `409 OVER_ALREADY_STARTED`, `409 PREDICTION_ALREADY_EXISTS`.
+
+### `GET /api/matches/:id/leaderboard`
+- **Auth:** Public.
+- **Status:** **Implemented and verified** (unit tests + live Neon API-restart persistence check).
+- **Response (`200 OK`):**
+  ```json
+  {
+    "leaderboard": [
+      { "rank": 1, "userId": "...", "displayName": "Rohan", "totalPoints": 10, "correctPredictions": 1, "totalPredictions": 2 }
+    ]
+  }
+  ```
+  Never exposes `email` or `passwordHash`.
+- **Tie-breaking:** `totalPoints DESC`, `correctPredictions DESC`, `totalPredictions ASC`, `displayName ASC`, `userId ASC`.
+
+## 2. Planned Endpoints (Phase 5+)
 
 All routes below are **Pending**:
 
@@ -108,13 +136,6 @@ All routes below are **Pending**:
 | `POST /api/matches/:matchId/balls` | `admin` | Manually persist a ball event and broadcast over `/ws`. |
 | `POST /api/matches/:matchId/simulator/start` | `admin` | Start simulator on demand. |
 | `POST /api/matches/:matchId/simulator/stop` | `admin` | Stop simulator on demand. |
-
-### Predictions & Leaderboard
-| Method & Path | Auth | Notes |
-| --- | --- | --- |
-| `POST /api/matches/:matchId/predictions` | `fan` / `admin` | Submit over-based prediction before the target over begins/locks. |
-| `GET /api/matches/:matchId/predictions/me` | `fan` / `admin` | List current user's predictions and settlement status for the match. |
-| `GET /api/leaderboard` | Public | Optional `?matchId=<id>`; returns ranked users by settled prediction points. |
 
 ### Fan Chat
 | Method & Path | Auth | Notes |

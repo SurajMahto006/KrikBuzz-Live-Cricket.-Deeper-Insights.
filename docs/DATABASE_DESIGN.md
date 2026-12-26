@@ -9,6 +9,7 @@ Schema location: [apps/api/prisma/schema.prisma](../apps/api/prisma/schema.prism
 - **Prisma schema validation (`prisma validate`):** **Passed**.
 - **Initial PostgreSQL migration (`20261226144951_init`):** **Created and applied to Neon** via `DIRECT_URL`.
 - **Phase 3 migration (`20261226145432_phase3_match_engine`):** **Created and applied to Neon** via `DIRECT_URL` (additive columns only; zero destructive DDL).
+- **Phase 4 migration (`20261226150803_phase4_predictions_leaderboard`):** **Created and applied to Neon** via `DIRECT_URL` (adds `PredictionStatus` enum and `predictions` table with unique constraint `(user_id, match_id, innings, over)` and indexes).
 - **Prisma Client generation (`prisma generate`):** **Passed** (`v6.19.3`).
 - **Live Neon verification:** **Passed** (`users`, `matches`, `balls`, `_prisma_migrations`, `Role` enum `["fan", "admin"]`, unique index `balls_match_id_sequence_number_key`, concurrent `SELECT ... FOR UPDATE` sequencing `[1..5]`, wide/no-ball legal-ball invariance, and simulator DB lease locking; synthetic test records cleaned up).
 
@@ -59,10 +60,17 @@ To provision an `admin` account safely once PostgreSQL is running:
    ```
 2. Or run an operator-only script using `hashPassword()` (bcrypt) and `prisma.user.upsert` against the target environment — never hardcode plaintext admin credentials in source control or migrations.
 
-## 4. Planned Phase 4+ Models (Pending)
+### `Prediction` (`predictions`) — Phase 4
+- `id` (`String`, PK, `cuid()`), `matchId` (`match_id`, FK → `matches.id`, `ON DELETE CASCADE`), `userId` (`user_id`, FK → `users.id`, `ON DELETE CASCADE`).
+- `innings` (`Int`), `over` (`Int`, `0`-indexed matching `Ball.over`), `bucket` (`String`: `'0-5' | '6-10' | '11+'`).
+- `status` (`PredictionStatus`: `PENDING | SCORED`, default `PENDING`).
+- Settlement columns: `actualRuns` (`actual_runs`), `actualBucket` (`actual_bucket`), `pointsAwarded` (`points_awarded`, default `0`), `isCorrect` (`is_correct`, default `false`), `createdAt` (`created_at`), `settledAt` (`settled_at`).
+- Unique constraint: `@@unique([userId, matchId, innings, over])`.
+- Indexes: `@@index([matchId, innings, over, status])`, `@@index([matchId, userId])`.
 
-To be added via incremental Prisma migrations after the initial baseline migration is applied:
-- **`Prediction` (`predictions`)** — unique on `(userId, matchId, innings, over)`.
+## 4. Planned Phase 5+ Models (Pending)
+
+To be added via incremental Prisma migrations:
 - **`ChatMessage` (`chat_messages`)** — indexed on `(matchId, createdAt)`, with moderation status and reason.
 - **`AiInteraction` (optional)** — cache/audit log for commentary or Ask the Match if needed.
 
