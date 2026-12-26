@@ -1,0 +1,32 @@
+# AI Design — Gemini Integration
+
+## 1. Current Status
+
+**Pending.** No AI SDK, prompt pipelines, or Gemini calls are implemented in Phase 1. `GEMINI_API_KEY` is declared in `.env.example` and validated as optional in `apps/api/src/config/env.ts` so the app runs cleanly without AI credentials during Phase 1.
+
+## 2. Planned AI Capabilities
+
+### A. AI Chat Moderation
+- **Trigger:** Every fan chat submission (`POST /api/matches/:matchId/chat`).
+- **Behavior:** Classify message for abuse, hate speech, spam, harassment, or unsafe content before broadcast.
+- **Structured output:** `{ decision: "ALLOW" | "FLAG" | "BLOCK", reason: string, confidence: number }`.
+- **Fallback rule:** If `GEMINI_API_KEY` is missing or the provider times out/errors, fail safely using deterministic rule-based filtering (profanity/spam/rate-limit checks) and mark as `FLAG` or `ALLOW` with audit metadata rather than crashing chat or silently pretending AI moderation ran.
+
+### B. AI-Generated Ball & Over Commentary
+- **Trigger:** On ball ingestion / over summary (async, non-blocking to critical ball persistence and WS broadcast).
+- **Grounding:** Pass structured delivery facts (`format`, `innings`, `over`, `ballNumber`, `runs`, `wickets`, `extras`, `extraType`, running score, recent 6 balls).
+- **Guardrail:** Keep commentary concise, factual, and strictly consistent with the provided ball outcome. Persist generated commentary on the `Ball` row when successful; template fallback if Gemini is unavailable.
+
+### C. Ask the Match (Grounded Q&A)
+- **Trigger:** `POST /api/matches/:matchId/ask`.
+- **Grounding:** Build context exclusively from persisted PostgreSQL `Match` metadata, computed scoreboard aggregates, and relevant `Ball` rows.
+- **Hallucination control:** Instruct the model to refuse or explicitly state uncertainty if a requested fact (e.g., unrecorded player stats or future outcome) is absent from stored match data. Never fabricate live scores.
+- **Prompt-injection safety:** Treat user questions and fan chat text strictly as untrusted data separated from system instructions.
+
+## 3. Reliability, Security & Cost Controls
+
+- Keep `GEMINI_API_KEY` strictly server-side (`apps/api` only; never expose to `apps/web`).
+- Enforce request timeouts and bounded token limits.
+- Rate-limit `Ask the Match` and chat endpoints per authenticated user.
+- Cache deterministic responses (e.g., over summaries) where appropriate.
+- Log provider errors without logging user secrets or raw API keys.
