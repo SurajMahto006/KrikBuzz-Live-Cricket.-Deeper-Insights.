@@ -13,43 +13,96 @@ All responses use `application/json`. Error responses follow the centralized for
 }
 ```
 
-## 1. Implemented Endpoints (Phase 1)
+## 1. Implemented Endpoints
 
 ### `GET /api/health`
 - **Auth:** None required.
-- **Status:** **Implemented** and verified (Vitest/Supertest + live HTTP probe).
+- **Status:** **Implemented and verified** (Vitest/Supertest + live HTTP probe).
 - **Response (`200 OK`):** Exact JSON body:
   ```json
   {"status":"ok"}
   ```
 
-## 2. Planned Endpoints (Phase 2+)
+### `POST /api/auth/signup`
+- **Auth:** Public. **Must be `/signup`, never `/register`.**
+- **Status:** **Implemented and verified** (both unit/route tests and live HTTP check against pooled Neon PostgreSQL `neondb`).
+- **Request Body:**
+  ```json
+  { "email": "fan@example.com", "password": "StrongPassword123", "name": "Fan Name" }
+  ```
+  - `email`: trimmed, lowercased, valid email (max `254`).
+  - `password`: `8`–`128` characters.
+  - `name`: trimmed, `2`–`100` characters.
+  - Caller-supplied `role` is ignored; signup **always** assigns `fan`.
+- **Response (`201 Created`):**
+  ```json
+  {
+    "token": "<jwt-hs256>",
+    "user": {
+      "id": "...",
+      "name": "Fan Name",
+      "email": "fan@example.com",
+      "role": "fan",
+      "createdAt": "...",
+      "updatedAt": "..."
+    }
+  }
+  ```
+  Never returns `passwordHash`.
+- **Errors:** `400 VALIDATION_ERROR`, `400 INVALID_JSON`, `409 EMAIL_ALREADY_EXISTS`, `500 AUTH_CONFIG_ERROR` (if `JWT_SECRET` missing/invalid).
 
-All routes below are **Pending** and specify the target contract to build against.
+### `POST /api/auth/login`
+- **Auth:** Public.
+- **Status:** **Implemented and verified** (both unit/route tests and live HTTP check against pooled Neon PostgreSQL `neondb`).
+- **Request Body:**
+  ```json
+  { "email": "fan@example.com", "password": "StrongPassword123" }
+  ```
+- **Response (`200 OK`):** Same `{ token, user }` contract as signup (`passwordHash` omitted).
+- **Errors:** `400 VALIDATION_ERROR`, `400 INVALID_JSON`, `401 INVALID_CREDENTIALS` (identical message `"Invalid email or password"` whether email exists or not), `500 AUTH_CONFIG_ERROR`.
 
-### Authentication & Identity
+### Reusable Auth & Role Middleware (Phase 2)
+- Implemented in `apps/api/src/middleware/auth.ts`:
+  - `authenticate` — validates `Authorization: Bearer <token>` (`HS256`), rejects missing (`401 AUTH_REQUIRED`), malformed (`401 INVALID_AUTH_HEADER`), invalid/unsigned (`401 INVALID_TOKEN`), and expired (`401 TOKEN_EXPIRED`) tokens, and sets `req.user = { id, email, role }`.
+  - `requireRole(...roles)` / `requireAdmin` / `requireFanOrAdmin` — returns `401 AUTH_REQUIRED` if unauthenticated and `403 FORBIDDEN` if role is unauthorized.
+- No extra protected endpoints are mounted yet.
+- **Admin provisioning:** There is **no** public admin signup or role-upgrade endpoint. Provision admins only out-of-band by an operator with direct DB access (see [DATABASE_DESIGN.md](DATABASE_DESIGN.md#3-safe-admin-provisioning)).
 
-| Method & Path | Auth | Request Body (key fields) | Notes |
-| --- | --- | --- | --- |
-| `POST /api/auth/signup` | Public | `{ name, email, password }` | **Must be `/signup`, never `/register`.** Creates user with default role `fan`, hashed password, returns JWT + safe user profile (no `passwordHash`). |
-| `POST /api/auth/login` | Public | `{ email, password }` | Verifies password hash, returns JWT + safe user profile. |
-| `GET /api/auth/me` | Bearer JWT | — | Returns current authenticated user (`id`, `name`, `email`, `role`). |
+### `GET /api/matches`
+- **Auth:** Public.
+- **Status:** **Implemented and verified** (unit + live Neon PostgreSQL check).
+- **Response (`200 OK`):** `{ "matches": [ MatchSummary, ... ] }` (includes `battingTeam`, `bowlingTeam`, `currentInnings`, `runs`, `wickets`, `legalBalls`, `oversDisplay`, `runRate`, `target`, `firstInnings*`, `lastSequenceNumber`, `resultSummary`, `simulatorActive`).
 
-### Matches & Ball Feed
+### `GET /api/matches/:id`
+- **Auth:** Public.
+- **Status:** **Implemented and verified** (returns `200 { "match": MatchSummary }`, `400 INVALID_MATCH_ID`, `404 MATCH_NOT_FOUND`).
 
+### `GET /api/matches/:id/balls?since=<seq>`
+- **Auth:** Public.
+- **Status:** **Implemented and verified** (unit + live Neon PostgreSQL check).
+- **Query Params:** `since` (optional non-negative integer, defaults to `0`).
+- **Response (`200 OK`):** `{ "balls": [ MatchBall, ... ] }` containing all persisted balls with `sequenceNumber > since`, ordered ascending.
+- **Errors:** `400 INVALID_MATCH_ID`, `400 INVALID_SINCE`, `404 MATCH_NOT_FOUND`.
+
+## 2. Planned Endpoints (Phase 4+)
+
+All routes below are **Pending**:
+
+### Identity
 | Method & Path | Auth | Notes |
 | --- | --- | --- |
-| `GET /api/matches` | Public | List matches with status/format metadata. |
-| `GET /api/matches/:matchId` | Public | Match details plus computed scoreboard summary (no mock data). |
+| `GET /api/auth/me` | Bearer JWT | Return current authenticated user (`id`, `name`, `email`, `role`). |
+
+### Match Operator Controls
+| Method & Path | Auth | Notes |
+| --- | --- | --- |
 | `POST /api/matches` | `admin` | Create a new match. |
 | `PATCH /api/matches/:matchId/status` | `admin` | Transition match status. |
-| `GET /api/matches/:matchId/balls` | Public | Query `?since=<seq>&limit=<n>`; returns balls ordered by `sequenceNumber ASC` for REST fallback/replay. |
-| `POST /api/matches/:matchId/balls` | `admin` | Persist a ball event with next `sequenceNumber` and broadcast over `/ws`. |
-| `POST /api/matches/:matchId/simulator/start` | `admin` | Start controlled ball simulator for the match. |
-| `POST /api/matches/:matchId/simulator/stop` | `admin` | Stop active match simulator. |
+| `POST /api/matches/:matchId/balls` | `admin` | Manually persist a ball event and broadcast over `/ws`. |
+| `POST /api/matches/:matchId/simulator/start` | `admin` | Start simulator on demand. |
+| `POST /api/matches/:matchId/simulator/stop` | `admin` | Stop simulator on demand. |
 
 ### Predictions & Leaderboard
-
 | Method & Path | Auth | Notes |
 | --- | --- | --- |
 | `POST /api/matches/:matchId/predictions` | `fan` / `admin` | Submit over-based prediction before the target over begins/locks. |
@@ -57,7 +110,6 @@ All routes below are **Pending** and specify the target contract to build agains
 | `GET /api/leaderboard` | Public | Optional `?matchId=<id>`; returns ranked users by settled prediction points. |
 
 ### Fan Chat
-
 | Method & Path | Auth | Notes |
 | --- | --- | --- |
 | `GET /api/matches/:matchId/chat` | Public | Fetch recent allowed chat messages. |
@@ -65,7 +117,6 @@ All routes below are **Pending** and specify the target contract to build agains
 | `DELETE /api/matches/:matchId/chat/:messageId` | `admin` | Moderator removal action. |
 
 ### AI Endpoints (Gemini)
-
 | Method & Path | Auth | Notes |
 | --- | --- | --- |
 | `POST /api/matches/:matchId/ask` | `fan` / `admin` | "Ask the Match" grounded Q&A using persisted match state and recent balls. |

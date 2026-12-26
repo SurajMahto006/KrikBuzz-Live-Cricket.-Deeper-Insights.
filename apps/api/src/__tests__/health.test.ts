@@ -73,7 +73,7 @@ describe('Native WebSocket /ws endpoint foundation', () => {
   it('accepts standard WebSocket connections with matchId and since params', async () => {
     const app = createApp();
     const server = createServer(app);
-    const wss = attachWebSocketServer(server);
+    const wsHub = attachWebSocketServer(server);
 
     await new Promise<void>((resolve) => server.listen(0, resolve));
     const { port } = server.address() as AddressInfo;
@@ -92,7 +92,7 @@ describe('Native WebSocket /ws endpoint foundation', () => {
     expect(message.seq).toBe(12);
     expect(message.payload).toEqual({ status: 'connected', since: 12 });
 
-    await new Promise<void>((resolve) => wss.close(() => resolve()));
+    await wsHub.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 });

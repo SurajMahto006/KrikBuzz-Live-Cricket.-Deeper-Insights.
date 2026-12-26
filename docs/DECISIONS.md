@@ -14,10 +14,15 @@
 - **Decision:** Pin `prisma` and `@prisma/client` to `^6.6.0` (resolved `6.19.3`) with standard `url = env("DATABASE_URL")` and `@@unique([matchId, sequenceNumber])` on `Ball`.
 - **Rationale:** Avoids Prisma 7 driver-adapter migration friction while guaranteeing ordered, gap-free event replay.
 
-## ADR-004: Role Enum Alignment Discrepancy (OPEN — Phase 2 Action)
+## ADR-004: Role Enum Alignment (`fan` / `admin`) — RESOLVED IN PHASE 2
 - **Context:** Phase 1 committed `enum Role { FAN SCORER ADMIN }` in `apps/api/prisma/schema.prisma` and `packages/shared/src/domain.ts`.
 - **Challenge Requirement:** Roles must be strictly **`fan`** and **`admin`**, and signup must be **`POST /api/auth/signup`** (not `/register`).
-- **Decision:** Do **not** modify working Phase 1 code during P0 documentation recovery. Track this explicitly and align both `schema.prisma` and `@krikbuzz/shared` to `fan` / `admin` before running the initial Phase 2 migration.
+- **Resolution (Phase 2):** Removed `SCORER` and updated `schema.prisma`, generated Prisma Client, `@krikbuzz/shared` (`UserRoleSchema`), JWT claims, and RBAC middleware to use exact lowercase `fan` and `admin`. No migration had been applied yet, so the initial migration will start cleanly with `fan`/`admin`.
+
+## ADR-008: Password Hashing & JWT Signing Choices (Phase 2)
+- **Decision:** Use **`bcryptjs`** (pure JS, configurable `BCRYPT_ROUNDS` default `12`) and **`jsonwebtoken`** pinned explicitly to `HS256` with validated `JWT_EXPIRES_IN` (default `1h`) and `JWT_SECRET` (`>= 16` chars dev, `>= 32` chars production).
+- **Rationale:** Pure-JS `bcryptjs` avoids native C++ addon build failures on Windows/CI while providing reputable bcrypt password hashing. Pinning `algorithms: ['HS256']` blocks algorithm-confusion (`alg: none`) attacks. A cached dummy bcrypt comparison runs on unknown-email logins to reduce timing-based email enumeration.
+- **Repository boundary:** Auth service depends on a minimal `UserRepository` interface defaulting to `prismaUserRepository`, enabling thorough route/security tests without pretending a live PostgreSQL database ran.
 
 ## ADR-005: Conditional Production Environment Validation
 - **Decision:** `apps/api/src/config/env.ts` strictly requires `DATABASE_URL` and `JWT_SECRET` in `production`, allows omitting them in `development`/`test` with a startup warning, and keeps `GEMINI_API_KEY` optional in Phase 1.

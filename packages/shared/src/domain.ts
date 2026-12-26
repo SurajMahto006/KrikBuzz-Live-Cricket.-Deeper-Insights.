@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const UserRoleSchema = z.enum(['FAN', 'SCORER', 'ADMIN']);
+export const UserRoleSchema = z.enum(['fan', 'admin']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
 
 export const MatchFormatSchema = z.enum(['T20', 'ODI', 'TEST']);

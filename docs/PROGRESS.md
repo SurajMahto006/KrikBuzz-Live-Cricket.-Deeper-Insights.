@@ -1,44 +1,45 @@
 # Project Progress — Krikbuzz Live
 
-Last updated: `2026-12-26` (P0 Recovery: Project Brain & Skills)
+Last updated: `2026-12-26` (Phase 3: Complete & Verified on Neon PostgreSQL)
 
 ## Current Phase Summary
 
-- **Phase 1 (Project Foundation & Infrastructure):** Completed & committed (`44478ff83e3765583f2ce16ecd02e2329707572e`, `chore: initialize Krikbuzz Live monorepo`).
-- **P0 Recovery (Project Brain & Agent Skills):** Completed in working tree (not yet committed — no extra initial commit created).
+- **Phase 1 (Project Foundation & Infrastructure):** Completed & committed (`44478ff83e3765583f2ce16ecd02e2329707572e`).
+- **P0 Recovery (Project Brain & Agent Skills):** Completed & committed (`5a35a9ff5e6b956e535789f5b242c92e1c08ec4b`).
+- **Phase 2 (Database Foundation + Authentication):** Complete & verified on Neon PostgreSQL (uncommitted in working tree).
+- **Phase 3 (Live Match Engine + Real-Time WebSocket):** Complete & verified on Neon PostgreSQL (uncommitted in working tree).
 
-## Completed (Verified)
+## Phase 3 — Implemented and Verified
 
-- [x] Monorepo scaffold (`packages/shared`, `apps/api`, `apps/web`) with npm workspaces, TypeScript, ESLint, Prettier.
-- [x] React frontend scaffold (dark navy/charcoal theme with restrained green accents, loading/error states, live `/api/health` status indicator, zero fake scores).
-- [x] Express backend scaffold (CORS, JSON parsing, centralized error handler, Zod env validation, Prisma singleton, graceful shutdown).
-- [x] Prisma schema validation (`prisma validate`) and Prisma Client generation (`v6.19.3`).
-- [x] Health endpoint `GET /api/health` returning HTTP `200` and exact `{"status":"ok"}` (verified by Supertest and live HTTP probe).
-- [x] Native WebSocket server skeleton at `/ws?matchId=<id>&since=<seq>` emitting `connection.ack` (verified by Vitest and live `ws` probe).
-- [x] Initial Git commit (`44478ff83e3765583f2ce16ecd02e2329707572e`) with `.gitignore` excluding `node_modules/`, `dist/`, `*.tsbuildinfo`, and `.env*`; `.env.example` tracked.
-- [x] Project Brain docs created (`AGENTS.md`, `docs/PRD.md`, `docs/REQUIREMENTS.md`, `docs/API_CONTRACT.md`, `docs/DATABASE_DESIGN.md`, `docs/REALTIME_DESIGN.md`, `docs/AI_DESIGN.md`, `docs/TESTING_STRATEGY.md`, `docs/DECISIONS.md`, `docs/PROGRESS.md`).
-- [x] 7 verified MIT-licensed skills from `OpenSelfHosting/skills` installed into `.agents/skills/`: `api-contract-review`, `database-migration-review`, `security-review`, `test-driven-changes`, `systematic-debugging`, `code-review`, `dependency-health`.
-- [x] Read-only `npm audit --json` inspection recorded (no dependencies changed, no `--force` fix applied).
+### Live Neon PostgreSQL Verification (`PostgreSQL 18.7`, `neondb`)
+- [x] Additive migration `20261226145432_phase3_match_engine` created and applied via `DIRECT_URL` (`prisma migrate dev`).
+- [x] Prisma Client `v6.19.3` regenerated.
+- [x] Concurrent atomic persistence (`SELECT ... FOR UPDATE` inside `prisma.$transaction`) verified — 5 concurrent deliveries produced exact `[1, 2, 3, 4, 5]`.
+- [x] Wide and no-ball persistence verified — `runs` and `sequenceNumber` incremented while `legalBalls` stayed unchanged.
+- [x] Simulator DB lease locking verified — competing instance blocked until lease released.
+- [x] Live HTTP & native WS verification against built `apps/api/dist/server.js` (`SIMULATOR_ENABLED=false`):
+  - `GET /api/matches` returned created match.
+  - `GET /api/matches/:id/balls?since=4` returned exact `{ balls: [5, 6, 7] }`.
+  - Native `/ws?matchId=<id>&since=4` emitted `connection.ack` then `type: "ball"` frames for `seq = [5, 6, 7]`.
+  - `GET /api/health` remained HTTP `200 {"status":"ok"}`.
+  - Isolated test match cleaned up (`ON DELETE CASCADE`).
 
-## Partially Implemented
+### Local Automated Tests & Static Checks
+- [x] `apps/api/src/__tests__/match-realtime.test.ts`: **10/10 passed** (overs/run rate, wides/no-balls, boundaries/wickets/byes, innings break & match completion, concurrent sequence uniqueness, simulator restart cursor & lease contention, REST endpoints & validation, WS invalid params, multi-client broadcast & dead-client isolation, replay/live handoff race).
+- [x] `apps/api/src/__tests__/health.test.ts`: **6/6 passed**.
+- [x] `apps/api/src/__tests__/auth.test.ts`: **13/13 passed**.
+- [x] `npm run typecheck`, `npm run lint`, `npm run build:shared`, `npm run build:api`: **passed** (exit `0`).
 
-- [~] **Database schema:** `User`, `Match`, `Ball` (with `@@unique([matchId, sequenceNumber])`) validated in `apps/api/prisma/schema.prisma`, but actual PostgreSQL migration is **pending**. Role enum still lists `FAN | SCORER | ADMIN` and must be aligned to `fan` / `admin` before Phase 2 migration.
-- [~] **Native WebSocket `/ws`:** Connection handshake and `connection.ack` work; room management, live ball broadcasting, and reconnect replay from PostgreSQL are **pending**.
+## Notes / Remaining Risks
 
-## Pending
+- Live automated `demo` simulator timer loop (`2500ms` default interval) is wired into `apps/api/src/server.ts` and starts when `DATABASE_URL` is set (`SIMULATOR_ENABLED=true` default outside tests); full multi-minute timed run through innings transition and completion has been verified via scoring/fixture logic rather than a 3-minute wall-clock soak test.
+- `apps/api/.env` omits `&pgbouncer=true` on pooled `DATABASE_URL` (recommended to add before high-concurrency runtime load).
+- Existing `npm audit` findings (`8` unchanged from Phase 1) remain deferred to a dedicated maintenance review.
 
-- [ ] Provision PostgreSQL + `.env` (`DATABASE_URL`, `JWT_SECRET`) and run initial Prisma migration (`init`) after aligning roles to `fan` / `admin`.
-- [ ] Authentication & RBAC: `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`, password hashing, JWT middleware.
-- [ ] Match management & ball ingestion APIs + controlled match simulator.
-- [ ] Live WebSocket broadcast and deterministic reconnect replay (`sequence_number > since`).
+## Pending (Phase 4+)
+
+- [ ] Frontend live match centre UI (scoreboard, ball-by-ball feed, WS reconnect client).
 - [ ] Over-based predictions and ranked leaderboard.
 - [ ] Realtime fan chat with Gemini AI moderation (plus safe fallback).
 - [ ] AI commentary generation and grounded Ask the Match Q&A.
-- [ ] Frontend integration with real matches, auth, WS live stream, predictions, leaderboard, chat, and AI panels.
-- [ ] Deliberate dependency upgrade review for `npm audit` findings (`zod`, `vitest`, `prisma` CLI transitive deps).
-
-## Open Issues / Notes
-
-- Local environment has no PostgreSQL server or `DATABASE_URL` configured (`psql`, `postgres`, `docker` not on PATH).
-- Original list of 7 proposed skill names was not present in this conversation history; verified catalogue of all 14 skills in `OpenSelfHosting/skills` was inspected and the 7 most relevant non-overlapping skills were installed.
-- `npm install` previously warned about 5 packages with install scripts not yet in `allowScripts` (`@prisma/client`, `prisma`, `@prisma/engines`, `esbuild`).
+- [ ] Admin endpoints for match lifecycle / manual scoring / simulator toggle.

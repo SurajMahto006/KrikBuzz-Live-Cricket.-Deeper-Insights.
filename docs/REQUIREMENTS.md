@@ -4,7 +4,8 @@ This document tracks exact functional and non-functional requirements from the I
 
 ## Status Legend
 
-- **Implemented** — Built and verified in Phase 1.
+- **Implemented & Verified** — Built and verified by automated checks/tests.
+- **Implemented (DB Integration Pending)** — Code and unit/route tests pass; live PostgreSQL integration blocked pending `DATABASE_URL`.
 - **Partially Implemented** — Foundational skeleton exists; core runtime behavior is still pending.
 - **Pending** — Not yet implemented.
 
@@ -12,25 +13,25 @@ This document tracks exact functional and non-functional requirements from the I
 
 | Requirement | Contract | Status |
 | --- | --- | --- |
-| Health check endpoint | `GET /api/health` (unauthenticated) → HTTP `200`, exact body `{"status":"ok"}` | **Implemented** |
-| Native WebSocket endpoint | `ws://<host>:<port>/ws?matchId=<id>&since=<seq>` using `ws` library with JSON frames | **Partially Implemented** (connection & `connection.ack` only; replay & broadcast **Pending**) |
-| Signup endpoint | `POST /api/auth/signup` (not `/register`) | **Pending** |
-| Login endpoint | `POST /api/auth/login` | **Pending** |
-| User roles | `fan`, `admin` | **Partially Implemented** (Phase 1 schema has `FAN | SCORER | ADMIN`; must align to `fan`/`admin` in Phase 2) |
+| Health check endpoint | `GET /api/health` (unauthenticated) → HTTP `200`, exact body `{"status":"ok"}` | **Implemented & Verified** |
+| Native WebSocket endpoint | `ws://<host>:<port>/ws?matchId=<id>&since=<seq>` using `ws` library with JSON frames (`type: "ball"`, increasing `seq`) | **Implemented & Verified** (unit handoff race + live Neon replay) |
+| Signup endpoint | `POST /api/auth/signup` (not `/register`) | **Implemented & Verified** (unit + live Neon integration) |
+| Login endpoint | `POST /api/auth/login` | **Implemented & Verified** (unit + live Neon integration) |
+| User roles | `fan`, `admin` | **Implemented & Verified** (Prisma migration `20261226144951_init` applied on Neon, `@krikbuzz/shared`, JWT, RBAC middleware) |
 
 ## 2. Functional Requirements Matrix
 
 | ID | Feature | Requirement Summary | Status |
 | --- | --- | --- | --- |
-| FR-01 | Monorepo Foundation | npm workspaces (`apps/web`, `apps/api`, `packages/shared`), TS, ESLint, Prettier | **Implemented** |
-| FR-02 | Frontend Shell | Responsive dark navy/charcoal UI with green accents, branding, loading/error states, API status indicator, zero fake scores | **Implemented** |
-| FR-03 | Backend Foundation | Express + TS, CORS, JSON parsing, centralized error handler, Zod env validation, Prisma singleton, graceful shutdown | **Implemented** |
-| FR-04 | Database Schema | Prisma PostgreSQL schema for `User`, `Match`, `Ball` with unique `(matchId, sequenceNumber)` | **Partially Implemented** (validated & client generated; PostgreSQL migration **Pending**) |
-| FR-05 | Authentication & RBAC | `POST /api/auth/signup`, `POST /api/auth/login`, password hashing, JWT auth, `fan`/`admin` guards | **Pending** |
-| FR-06 | Match Management | Create/list/get matches, lifecycle transitions (`SCHEDULED` → `LIVE` → `COMPLETED`) | **Pending** |
-| FR-07 | Ball Ingestion & Simulator | Persist ordered balls with increasing `sequenceNumber` per match; controlled match simulator | **Pending** |
-| FR-08 | Live Scoreboard & Feed | Score totals, overs, wickets, extras, and ball-by-ball commentary UI driven by real API + WS | **Pending** |
-| FR-09 | WS Broadcast & Reconnect Replay | Broadcast live balls to match subscribers; replay balls with `sequence_number > since` from PostgreSQL | **Pending** |
+| FR-01 | Monorepo Foundation | npm workspaces (`apps/web`, `apps/api`, `packages/shared`), TS, ESLint, Prettier | **Implemented & Verified** |
+| FR-02 | Frontend Shell | Responsive dark navy/charcoal UI with green accents, branding, loading/error states, API status indicator, zero fake scores | **Implemented & Verified** |
+| FR-03 | Backend Foundation | Express + TS, CORS, JSON parsing, centralized error handler, Zod env validation, Prisma singleton, graceful shutdown | **Implemented & Verified** |
+| FR-04 | Database Schema | Prisma PostgreSQL schema for `User`, `Match`, `Ball` with `fan`/`admin` roles, match/innings state, simulator cursor/lease, and unique `(matchId, sequenceNumber)` | **Implemented & Verified** (migrations `20261226144951_init` & `20261226145432_phase3_match_engine` applied to Neon) |
+| FR-05 | Authentication & RBAC | `POST /api/auth/signup`, `POST /api/auth/login`, bcrypt password hashing, HS256 JWT auth, `authenticate` & `requireRole` (`fan`/`admin`) middleware | **Implemented & Verified** (unit + live Neon signup/login/duplicate checks; RBAC middleware verified via unit tests) |
+| FR-06 | Match Read APIs | `GET /api/matches`, `GET /api/matches/:id`, `GET /api/matches/:id/balls?since=<seq>` (`{ balls: [...] }`) | **Implemented & Verified** (unit + live Neon REST checks) |
+| FR-07 | Ball Ingestion & Simulator | Transactional `SELECT ... FOR UPDATE` persistence before broadcast, deterministic `demo` 5-over fixture (`2.5s` default interval), cursor persistence, DB lease lock | **Implemented & Verified** (unit + live Neon concurrency/extras/lease checks; full end-to-end timed demo run pending UI wiring) |
+| FR-08 | Live Scoreboard & Feed UI | Score totals, overs, wickets, extras, and ball-by-ball commentary UI driven by real API + WS | **Pending** |
+| FR-09 | WS Broadcast & Reconnect Replay | Broadcast live `type: "ball"` frames to match rooms; replay `sequence_number > since` from Neon with buffered dedup handoff | **Implemented & Verified** (unit multi-client/isolation/handoff-race + live Neon replay) |
 | FR-10 | Over-Based Predictions | Submit prediction per match/over before lock; settle outcomes when over completes | **Pending** |
 | FR-11 | Leaderboard | Aggregate fan prediction points and expose ranked leaderboard | **Pending** |
 | FR-12 | Realtime Fan Chat | Match-scoped realtime chat with persistence and rate limits | **Pending** |
