@@ -17,6 +17,7 @@ export interface PredictionRow {
   id: string;
   matchId: string;
   userId: string;
+  cycleNumber: number;
   innings: number;
   over: number;
   bucket: string;
@@ -47,6 +48,7 @@ export function toPredictionDto(row: PredictionRow): PredictionDto {
     id: row.id,
     matchId: row.matchId,
     userId: row.userId,
+    cycleNumber: row.cycleNumber,
     innings: row.innings,
     over: row.over,
     bucket: row.bucket as PredictionBucket,
@@ -109,12 +111,14 @@ export function assertPredictionAllowed(params: {
 export async function settleCompletedOverPredictionsInTx(
   tx: Prisma.TransactionClient,
   matchId: string,
+  cycleNumber: number,
   innings: number,
   over: number,
 ): Promise<number> {
   const pending = await tx.prediction.findMany({
     where: {
       matchId,
+      cycleNumber,
       innings,
       over,
       status: 'PENDING',
@@ -126,7 +130,7 @@ export async function settleCompletedOverPredictionsInTx(
   }
 
   const overAggregate = await tx.ball.aggregate({
-    where: { matchId, innings, over },
+    where: { matchId, cycleNumber, innings, over },
     _sum: { runs: true },
   });
   const totalOverRuns = overAggregate._sum.runs ?? 0;
@@ -168,6 +172,7 @@ export const prismaPredictionRepository: PredictionRepository = {
         const firstBall = await tx.ball.findFirst({
           where: {
             matchId: data.matchId,
+            cycleNumber: match.cycleNumber,
             innings: data.innings,
             over: data.over,
           },
@@ -183,9 +188,10 @@ export const prismaPredictionRepository: PredictionRepository = {
 
         const duplicate = await tx.prediction.findUnique({
           where: {
-            userId_matchId_innings_over: {
+            userId_matchId_cycleNumber_innings_over: {
               userId: data.userId,
               matchId: data.matchId,
+              cycleNumber: match.cycleNumber,
               innings: data.innings,
               over: data.over,
             },
@@ -206,6 +212,7 @@ export const prismaPredictionRepository: PredictionRepository = {
             data: {
               matchId: data.matchId,
               userId: data.userId,
+              cycleNumber: match.cycleNumber,
               innings: data.innings,
               over: data.over,
               bucket: data.bucket,
@@ -243,6 +250,7 @@ export const prismaPredictionRepository: PredictionRepository = {
       where: { matchId },
       select: {
         userId: true,
+        cycleNumber: true,
         status: true,
         pointsAwarded: true,
         isCorrect: true,
@@ -252,7 +260,7 @@ export const prismaPredictionRepository: PredictionRepository = {
       },
     });
 
-    const byUser = new Map<string, LeaderboardAggregateRow>();
+    const byUser = new Map<string, LeaderboardAggregateRow & { cycleSet: Set<number> }>();
     for (const p of predictions) {
       let entry = byUser.get(p.userId);
       if (!entry) {
@@ -262,10 +270,18 @@ export const prismaPredictionRepository: PredictionRepository = {
           totalPoints: 0,
           correctPredictions: 0,
           totalPredictions: 0,
+          cyclesPlayed: 0,
+          latestCycle: p.cycleNumber,
+          cycleSet: new Set<number>(),
         };
         byUser.set(p.userId, entry);
       }
       entry.totalPredictions += 1;
+      entry.cycleSet.add(p.cycleNumber);
+      entry.cyclesPlayed = entry.cycleSet.size;
+      if (p.cycleNumber > (entry.latestCycle ?? 0)) {
+        entry.latestCycle = p.cycleNumber;
+      }
       if (p.status === 'SCORED') {
         entry.totalPoints += p.pointsAwarded;
         if (p.isCorrect) {
@@ -274,6 +290,8 @@ export const prismaPredictionRepository: PredictionRepository = {
       }
     }
 
-    return rankLeaderboard(Array.from(byUser.values()));
+    return rankLeaderboard(
+      Array.from(byUser.values()).map(({ cycleSet: _omit, ...rest }) => rest),
+    );
   },
 };

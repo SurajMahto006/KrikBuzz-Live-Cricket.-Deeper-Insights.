@@ -62,6 +62,7 @@ model Match {
   firstInningsWickets    Int?        @map("first_innings_wickets")
   firstInningsLegalBalls Int?        @map("first_innings_legal_balls")
   lastSequenceNumber     Int         @default(0) @map("last_sequence_number")
+  cycleNumber            Int         @default(1) @map("cycle_number")
   resultSummary          String?     @map("result_summary")
   simulatorActive        Boolean     @default(false) @map("simulator_active")
   simulatorCursor        Int         @default(0) @map("simulator_cursor")
@@ -73,7 +74,9 @@ model Match {
 
   balls        Ball[]
   predictions  Prediction[]
-  chatMessages ChatMessage[]
+  chatMessages     ChatMessage[]
+  commentaries     BallCommentary[]
+  inningsSummaries InningsSummary[]
 
   @@index([status, startTime])
   @@map("matches")
@@ -83,6 +86,7 @@ model Ball {
   id              String   @id @default(cuid())
   matchId         String   @map("match_id")
   sequenceNumber  Int      @map("sequence_number")
+  cycleNumber     Int      @default(1) @map("cycle_number")
   innings         Int
   over            Int
   ballNumber      Int      @map("ball_number")
@@ -102,11 +106,62 @@ model Ball {
   commentary      String?
   createdAt       DateTime @default(now()) @map("created_at")
 
-  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  match        Match           @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  aiCommentary BallCommentary?
 
   @@unique([matchId, sequenceNumber])
   @@index([matchId, innings, over, ballNumber])
+  @@index([matchId, cycleNumber, innings, over, ballNumber])
   @@map("balls")
+}
+
+model BallCommentary {
+  id             String   @id @default(cuid())
+  ballId         String   @unique @map("ball_id")
+  matchId        String   @map("match_id")
+  sequenceNumber Int      @map("sequence_number")
+  text           String
+  model          String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  ball  Ball  @relation(fields: [ballId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, sequenceNumber])
+  @@index([matchId, sequenceNumber])
+  @@map("ball_commentaries")
+}
+
+model InningsSummary {
+  id             String   @id @default(cuid())
+  matchId        String   @map("match_id")
+  cycleNumber    Int      @default(1) @map("cycle_number")
+  innings        Int
+  battingTeam    String   @map("batting_team")
+  bowlingTeam    String   @map("bowling_team")
+  finalRuns      Int      @map("final_runs")
+  finalWickets   Int      @map("final_wickets")
+  legalBalls     Int      @map("legal_balls")
+  oversDisplay   String   @map("overs_display")
+  runRate        Float    @map("run_rate")
+  target         Int?
+  resultSummary  String?  @map("result_summary")
+  matchSituation String   @map("match_situation")
+  headline       String
+  recap          String
+  scoringPattern String   @map("scoring_pattern")
+  keyMoments     Json     @map("key_moments")
+  assessment     String
+  overBreakdown  Json     @map("over_breakdown")
+  totals         Json
+  model          String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, cycleNumber, innings])
+  @@index([matchId, cycleNumber, innings])
+  @@map("innings_summaries")
 }
 
 enum PredictionStatus {
@@ -118,6 +173,7 @@ model Prediction {
   id            String           @id @default(cuid())
   matchId       String           @map("match_id")
   userId        String           @map("user_id")
+  cycleNumber   Int              @default(1) @map("cycle_number")
   innings       Int
   over          Int
   bucket        String
@@ -132,8 +188,8 @@ model Prediction {
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, matchId, innings, over])
-  @@index([matchId, innings, over, status])
+  @@unique([userId, matchId, cycleNumber, innings, over])
+  @@index([matchId, cycleNumber, innings, over, status])
   @@index([matchId, userId])
   @@map("predictions")
 }

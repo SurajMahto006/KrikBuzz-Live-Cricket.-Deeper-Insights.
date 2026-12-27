@@ -31,5 +31,7 @@ This document extends [WEBSOCKET_CONTRACT.md](WEBSOCKET_CONTRACT.md) with the im
 | `ball` | Server → Client | **Implemented & Verified** (both live and replayed, strictly increasing `seq`) |
 | `error` | Server → Client | **Implemented & Verified** (validation, malformed JSON, replay errors) |
 | `chat` | Server → Client | **Implemented & Verified** (match-scoped, emitted post-commit with `{ type: "chat", matchId, timestamp, message }`) |
+| `commentary` | Server → Client | **Implemented & Verified** (match-scoped, emitted asynchronously post-commit with `{ type: "commentary", matchId, seq, timestamp, commentary }`) |
+| `innings.summary` | Server → Client | **Implemented & Verified** (match-scoped, emitted asynchronously post-commit with `{ type: "innings.summary", matchId, innings, timestamp, summary }`) |
 | `match.status` | Server → Client | **Pending** |
 | `prediction.settled` | Server → Client | **Pending** |

@@ -22,6 +22,16 @@ pnpm-debug.log*
 # Test coverage
 coverage/
 
+# Playwright E2E artifacts
+playwright-report/
+test-results/
+blob-report/
+e2e/artifacts/
+
+# Raw local design reference archives (processed assets live in apps/web/)
+stitch_krikbuzz_broadcast_match_centre.zip
+Krikbuzz logo.jpg
+
 # Prisma generated artifacts (if custom output is added later)
 prisma/generated/
 

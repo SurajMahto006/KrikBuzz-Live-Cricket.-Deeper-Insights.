@@ -23,6 +23,8 @@ import {
 export interface AuthService {
   signup(input: SignupRequest): Promise<AuthResponse>;
   login(input: LoginRequest): Promise<AuthResponse>;
+  getProfile(userId: string): Promise<PublicUser>;
+  updateProfileName(userId: string, name: string): Promise<PublicUser>;
 }
 
 export function toPublicUser(user: UserRecord): PublicUser {
@@ -74,14 +76,16 @@ export function createAuthService(
         throw err;
       }
 
+      const expiresIn = jwtConfig.expiresIn ?? '2h';
       const token = signAccessToken(
         { id: user.id, email: user.email, role: user.role },
-        jwtConfig,
+        { ...jwtConfig, expiresIn },
       );
 
       return {
         token,
         user: toPublicUser(user),
+        expiresIn,
       };
     },
 
@@ -100,15 +104,35 @@ export function createAuthService(
         throw new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
       }
 
+      // Real session expiry behavior: 30d when Remember me is checked, 2h (or configured default) otherwise.
+      const expiresIn = input.rememberMe ? '30d' : (jwtConfig.expiresIn ?? '2h');
       const token = signAccessToken(
         { id: user.id, email: user.email, role: user.role },
-        jwtConfig,
+        { ...jwtConfig, expiresIn },
       );
 
       return {
         token,
         user: toPublicUser(user),
+        expiresIn,
       };
+    },
+
+    async getProfile(userId) {
+      const user = await userRepository.findById(userId);
+      if (!user) {
+        throw new AppError('Account not found', 404, 'USER_NOT_FOUND');
+      }
+      return toPublicUser(user);
+    },
+
+    async updateProfileName(userId, name) {
+      const existing = await userRepository.findById(userId);
+      if (!existing) {
+        throw new AppError('Account not found', 404, 'USER_NOT_FOUND');
+      }
+      const updated = await userRepository.updateName(userId, name.trim());
+      return toPublicUser(updated);
     },
   };
 }

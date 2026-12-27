@@ -59,6 +59,8 @@ export interface LeaderboardAggregateRow {
   totalPoints: number;
   correctPredictions: number;
   totalPredictions: number;
+  cyclesPlayed?: number;
+  latestCycle?: number;
 }
 
 /**
@@ -90,5 +92,7 @@ export function rankLeaderboard(rows: LeaderboardAggregateRow[]): LeaderboardEnt
     totalPoints: row.totalPoints,
     correctPredictions: row.correctPredictions,
     totalPredictions: row.totalPredictions,
+    cyclesPlayed: row.cyclesPlayed ?? 1,
+    latestCycle: row.latestCycle ?? 1,
   }));
 }

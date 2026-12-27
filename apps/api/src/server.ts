@@ -3,6 +3,9 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './lib/prisma.js';
 import { chatService } from './services/chat.service.js';
+import { commentaryService } from './services/commentary.service.js';
+import { DEMO_MATCH_ID } from './services/demo-match.fixture.js';
+import { inningsSummaryService } from './services/innings-summary.service.js';
 import { matchService } from './services/match.service.js';
 import { createMatchSimulator } from './services/simulator.service.js';
 import { attachWebSocketServer } from './ws/server.js';
@@ -15,6 +18,29 @@ const wsHub = attachWebSocketServer(server, {
 
 matchService.setBallListener((ball) => {
   wsHub.broadcastBall(ball);
+  // Skip Gemini commentary for repeated demo cycles after cycle 1 to avoid unbounded API usage.
+  if (ball.matchId === DEMO_MATCH_ID && (ball.cycleNumber ?? 1) > 1) {
+    return;
+  }
+  // Fire-and-forget: never blocks ball persistence, simulator, or WS ball delivery.
+  commentaryService.enqueueForBall(ball);
+});
+
+matchService.setInningsEndedListener((match, innings) => {
+  // Skip Gemini innings recaps for repeated demo cycles after cycle 1.
+  if (match.id === DEMO_MATCH_ID && (match.cycleNumber ?? 1) > 1) {
+    return;
+  }
+  // Fire-and-forget: never blocks scoring, simulator, or WS delivery.
+  inningsSummaryService.enqueueForInnings(match.id, innings, match.cycleNumber);
+});
+
+commentaryService.setCommentaryListener((commentary) => {
+  wsHub.broadcastCommentary(commentary);
+});
+
+inningsSummaryService.setSummaryListener((summary) => {
+  wsHub.broadcastInningsSummary(summary);
 });
 
 chatService.setMessageListener((message) => {
@@ -28,6 +54,7 @@ const demoSimulator = simulatorEnabled
   ? createMatchSimulator({
       intervalMs: env.SIMULATOR_INTERVAL_MS,
       matchService,
+      loop: true,
     })
   : null;
 
@@ -52,6 +79,10 @@ server.listen(env.PORT, () => {
       console.error('[simulator] Failed to start demo simulator:', err);
     });
   }
+
+  if (env.DATABASE_URL && env.NODE_ENV !== 'test') {
+    void inningsSummaryService.recoverPendingSummaries();
+  }
 });
 
 let isShuttingDown = false;
@@ -73,6 +104,9 @@ async function shutdown(signal: string): Promise<void> {
   }
 
   matchService.setBallListener(null);
+  matchService.setInningsEndedListener(null);
+  commentaryService.setCommentaryListener(null);
+  inningsSummaryService.setSummaryListener(null);
   chatService.setMessageListener(null);
   await wsHub.close();
 

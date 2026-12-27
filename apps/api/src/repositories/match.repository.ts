@@ -26,6 +26,7 @@ export interface MatchRow {
   firstInningsWickets: number | null;
   firstInningsLegalBalls: number | null;
   lastSequenceNumber: number;
+  cycleNumber: number;
   resultSummary: string | null;
   simulatorActive: boolean;
   simulatorCursor: number;
@@ -40,6 +41,7 @@ export interface BallRow {
   id: string;
   matchId: string;
   sequenceNumber: number;
+  cycleNumber: number;
   innings: number;
   over: number;
   ballNumber: number;
@@ -81,8 +83,18 @@ export interface MatchRepository {
     delivery: DeliveryInput,
     options?: RecordBallOptions,
   ): Promise<RecordBallResult>;
-  acquireSimulatorLease(matchId: string, ownerId: string, leaseMs: number): Promise<MatchRow | null>;
+  acquireSimulatorLease(
+    matchId: string,
+    ownerId: string,
+    leaseMs: number,
+    options?: { allowCompleted?: boolean },
+  ): Promise<MatchRow | null>;
   releaseSimulatorLease(matchId: string, ownerId: string): Promise<void>;
+  resetCycleAtomic(
+    matchId: string,
+    ownerId: string,
+    expectedCycleNumber: number,
+  ): Promise<MatchRow | null>;
 }
 
 const VALID_EXTRA_TYPES = new Set<string>(['WIDE', 'NO_BALL', 'BYE', 'LEG_BYE']);
@@ -112,6 +124,7 @@ export function toMatchSummary(row: MatchRow): MatchSummary {
     firstInningsOversDisplay:
       row.firstInningsLegalBalls !== null ? formatOvers(row.firstInningsLegalBalls) : null,
     lastSequenceNumber: row.lastSequenceNumber,
+    cycleNumber: row.cycleNumber,
     resultSummary: row.resultSummary,
     simulatorActive: row.simulatorActive,
     startTime: row.startTime ? row.startTime.toISOString() : null,
@@ -128,6 +141,7 @@ export function toMatchBall(row: BallRow): MatchBall {
     id: row.id,
     matchId: row.matchId,
     sequenceNumber: row.sequenceNumber,
+    cycleNumber: row.cycleNumber,
     innings: row.innings,
     over: row.over,
     ballNumber: row.ballNumber,
@@ -222,6 +236,7 @@ export const prismaMatchRepository: MatchRepository = {
           data: {
             matchId: locked.id,
             sequenceNumber: nextSeq,
+            cycleNumber: locked.cycleNumber,
             innings: outcome.ball.innings,
             over: outcome.ball.over,
             ballNumber: outcome.ball.ballNumber,
@@ -272,7 +287,13 @@ export const prismaMatchRepository: MatchRepository = {
 
         // Score predictions atomically ONLY when a full 6-legal-ball over completes.
         if (ball.isLegal && ball.totalLegalBalls % BALLS_PER_OVER === 0) {
-          await settleCompletedOverPredictionsInTx(tx, locked.id, ball.innings, ball.over);
+          await settleCompletedOverPredictionsInTx(
+            tx,
+            locked.id,
+            locked.cycleNumber,
+            ball.innings,
+            ball.over,
+          );
         }
 
         return { match, ball };
@@ -284,14 +305,17 @@ export const prismaMatchRepository: MatchRepository = {
     );
   },
 
-  async acquireSimulatorLease(matchId, ownerId, leaseMs) {
+  async acquireSimulatorLease(matchId, ownerId, leaseMs, options = {}) {
     const now = new Date();
     const leaseUntil = new Date(now.getTime() + leaseMs);
+    const allowedStatusFilter = options.allowCompleted
+      ? { not: 'ABANDONED' as const }
+      : { notIn: ['COMPLETED' as const, 'ABANDONED' as const] };
 
     const updated = await prisma.match.updateMany({
       where: {
         id: matchId,
-        status: { notIn: ['COMPLETED', 'ABANDONED'] },
+        status: allowedStatusFilter,
         OR: [
           { simulatorLeaseUntil: null },
           { simulatorLeaseUntil: { lt: now } },
@@ -324,5 +348,66 @@ export const prismaMatchRepository: MatchRepository = {
         simulatorActive: false,
       },
     });
+  },
+
+  /**
+   * Atomically starts the next cycle strictly for the `demo` match without deleting
+   * historical deliveries or resetting `lastSequenceNumber`.
+   */
+  async resetCycleAtomic(matchId, ownerId, expectedCycleNumber) {
+    if (matchId !== DEMO_MATCH_CONFIG.id) {
+      throw new AppError(
+        'Only the demo match may reset for a new cycle',
+        400,
+        'INVALID_CYCLE_RESET',
+      );
+    }
+
+    return prisma.$transaction(
+      async (tx) => {
+        const locked = await lockMatchRow(tx, matchId);
+        if (!locked) {
+          return null;
+        }
+        if (locked.simulatorLeaseOwner !== ownerId) {
+          return null;
+        }
+        if (locked.cycleNumber !== expectedCycleNumber) {
+          return null;
+        }
+        if (locked.status === 'ABANDONED') {
+          return null;
+        }
+        if (locked.status !== 'COMPLETED' && locked.simulatorCursor === 0) {
+          return null;
+        }
+
+        return tx.match.update({
+          where: { id: locked.id },
+          data: {
+            cycleNumber: locked.cycleNumber + 1,
+            status: 'LIVE',
+            currentInnings: 1,
+            battingTeam: locked.teamA,
+            bowlingTeam: locked.teamB,
+            runs: 0,
+            wickets: 0,
+            legalBalls: 0,
+            target: null,
+            firstInningsRuns: null,
+            firstInningsWickets: null,
+            firstInningsLegalBalls: null,
+            resultSummary: null,
+            simulatorCursor: 0,
+            simulatorActive: true,
+            // Explicitly preserve lastSequenceNumber so WebSocket seq stays strictly monotonic.
+          },
+        });
+      },
+      {
+        maxWait: 10_000,
+        timeout: 15_000,
+      },
+    );
   },
 };

@@ -11,6 +11,8 @@ Schema location: [apps/api/prisma/schema.prisma](../apps/api/prisma/schema.prism
 - **Phase 3 migration (`20261226145432_phase3_match_engine`):** **Created and applied to Neon** via `DIRECT_URL` (additive columns only; zero destructive DDL).
 - **Phase 4 migration (`20261226150803_phase4_predictions_leaderboard`):** **Created and applied to Neon** via `DIRECT_URL` (adds `PredictionStatus` enum and `predictions` table with unique constraint `(user_id, match_id, innings, over)` and indexes).
 - **Phase 5 migration (`20261226151454_phase5_fan_chat`):** **Created and applied to Neon** via `DIRECT_URL` (adds `chat_messages` table with indexes on `(match_id, created_at)` and `(user_id, created_at)`).
+- **Phase 6 migration (`20261226152433_phase6_ai_commentary`):** **Created and applied to Neon** via `DIRECT_URL` (adds `ball_commentaries` table with unique `ball_id` and `(match_id, sequence_number)` constraints).
+- **Phase 9 migration (`20261226154113_phase9_innings_summary`):** **Created and applied to Neon** via `DIRECT_URL` (adds `innings_summaries` table with unique `(match_id, innings)` constraint and JSONB `key_moments`, `over_breakdown`, `totals`).
 - **Prisma Client generation (`prisma generate`):** **Passed** (`v6.19.3`).
 - **Live Neon verification:** **Passed** (`users`, `matches`, `balls`, `_prisma_migrations`, `Role` enum `["fan", "admin"]`, unique index `balls_match_id_sequence_number_key`, concurrent `SELECT ... FOR UPDATE` sequencing `[1..5]`, wide/no-ball legal-ball invariance, and simulator DB lease locking; synthetic test records cleaned up).
 
@@ -76,9 +78,18 @@ To provision an `admin` account safely once PostgreSQL is running:
 - `createdAt` (`created_at`).
 - Indexes: `@@index([matchId, createdAt])`, `@@index([userId, createdAt])`.
 
-## 4. Planned Phase 6+ Models (Pending)
+### `BallCommentary` (`ball_commentaries`) — Phase 6
+- `id` (`String`, PK, `cuid()`), `ballId` (`ball_id`, `@unique`, FK → `balls.id`, `ON DELETE CASCADE`), `matchId` (`match_id`, FK → `matches.id`, `ON DELETE CASCADE`).
+- `sequenceNumber` (`sequence_number`, `Int`), `text` (`String`), `model` (`String`), `createdAt` (`created_at`).
+- Unique constraints: `ball_id` and `@@unique([matchId, sequenceNumber])` (strictly one commentary record per ball).
+- Index: `@@index([matchId, sequenceNumber])`.
 
-To be added only if needed for commentary/Ask the Match caching or auditing.
+### `InningsSummary` (`innings_summaries`) — Phase 9
+- `id` (`String`, PK, `cuid()`), `matchId` (`match_id`, FK → `matches.id`, `ON DELETE CASCADE`), `innings` (`Int`).
+- Verified team/score fields: `battingTeam`, `bowlingTeam`, `finalRuns`, `finalWickets`, `legalBalls`, `oversDisplay`, `runRate`, `target`, `resultSummary`, `matchSituation`.
+- Grounded analyst fields: `headline`, `recap`, `scoringPattern`, `keyMoments` (`Json`), `assessment`, `overBreakdown` (`Json`), `totals` (`Json`), `model`, `createdAt`.
+- Unique constraint: `@@unique([matchId, innings])` (strictly one recap per match innings).
+- Index: `@@index([matchId, innings])`.
 - **`AiInteraction` (optional)** — cache/audit log for commentary or Ask the Match if needed.
 
 ## 5. Invariants & Safety Rules

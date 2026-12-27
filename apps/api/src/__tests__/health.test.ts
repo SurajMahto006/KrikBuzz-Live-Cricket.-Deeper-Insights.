@@ -4,7 +4,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { createApp } from '../app.js';
-import { parseEnv } from '../config/env.js';
+import { parseAllowedOrigins, parseEnv } from '../config/env.js';
 import { attachWebSocketServer } from '../ws/server.js';
 
 describe('GET /api/health', () => {
@@ -66,6 +66,27 @@ describe('Environment validation', () => {
         FRONTEND_URL: 'https://krikbuzz.example.com',
       }),
     ).toThrow(/DATABASE_URL, JWT_SECRET/);
+  });
+
+  it('parses comma-separated FRONTEND_URL origins and enforces CORS allowlist', async () => {
+    const origins = parseAllowedOrigins(
+      'https://krikbuzz.example.com/, http://localhost:5173 ',
+    );
+    expect(origins).toEqual(['https://krikbuzz.example.com', 'http://localhost:5173']);
+
+    const app = createApp({ allowedOrigins: origins });
+
+    const allowed = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://krikbuzz.example.com');
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers['access-control-allow-origin']).toBe('https://krikbuzz.example.com');
+
+    const blocked = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://evil.example.com');
+    expect(blocked.status).toBe(200);
+    expect(blocked.headers['access-control-allow-origin']).toBeUndefined();
   });
 });
 

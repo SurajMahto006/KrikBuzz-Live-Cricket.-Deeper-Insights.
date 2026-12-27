@@ -59,6 +59,15 @@ function createInMemoryUserRepository(initial: UserRecord[] = []): UserRepositor
       records.push(record);
       return record;
     },
+    async updateName(id: string, name: string) {
+      const target = records.find((u) => u.id === id);
+      if (!target) {
+        throw new Error('Not found');
+      }
+      target.name = name;
+      target.updatedAt = new Date();
+      return target;
+    },
   };
 }
 
@@ -70,7 +79,7 @@ function buildTestHarness(initialUsers: UserRecord[] = []) {
     bcryptRounds: TEST_BCRYPT_ROUNDS,
   };
   const service = createAuthService(repo, jwtConfig);
-  const app = createApp({ authService: service });
+  const app = createApp({ authService: service, matchRouterOptions: { jwtConfig } });
   return { app, repo, service, jwtConfig };
 }
 
@@ -93,7 +102,7 @@ describe('POST /api/auth/signup', () => {
     const response = await request(app).post('/api/auth/signup').send({
       name: '  Aarav Sharma  ',
       email: '  Aarav.Sharma@Example.COM ',
-      password: 'CricketPassword123',
+      password: 'CricketPassword!123',
       role: 'admin', // Attempted role escalation must be ignored
     });
 
@@ -109,8 +118,8 @@ describe('POST /api/auth/signup', () => {
     const stored = repo.records[0];
     expect(stored).toBeDefined();
     expect(stored?.role).toBe('fan');
-    expect(stored?.passwordHash).not.toBe('CricketPassword123');
-    await expect(verifyPassword('CricketPassword123', stored!.passwordHash)).resolves.toBe(true);
+    expect(stored?.passwordHash).not.toBe('CricketPassword!123');
+    await expect(verifyPassword('CricketPassword!123', stored!.passwordHash)).resolves.toBe(true);
 
     const claims = verifyAccessToken(parsed.token, { secret: TEST_JWT_SECRET });
     expect(claims).toEqual({
@@ -126,14 +135,14 @@ describe('POST /api/auth/signup', () => {
     const first = await request(app).post('/api/auth/signup').send({
       name: 'Fan One',
       email: 'fan@example.com',
-      password: 'CricketPassword123',
+      password: 'CricketPassword!123',
     });
     expect(first.status).toBe(201);
 
     const second = await request(app).post('/api/auth/signup').send({
       name: 'Fan Duplicate',
       email: 'FAN@EXAMPLE.COM',
-      password: 'AnotherPassword123',
+      password: 'AnotherPassword!123',
     });
     expect(second.status).toBe(409);
     expect(second.body.error.code).toBe('EMAIL_ALREADY_EXISTS');
@@ -153,6 +162,9 @@ describe('POST /api/auth/signup', () => {
           clientVersion: '6.19.3',
         });
       },
+      async updateName() {
+        throw new Error('Not implemented');
+      },
     };
     const service = createAuthService(racingRepo, {
       secret: TEST_JWT_SECRET,
@@ -164,7 +176,7 @@ describe('POST /api/auth/signup', () => {
     const response = await request(app).post('/api/auth/signup').send({
       name: 'Race User',
       email: 'race@example.com',
-      password: 'CricketPassword123',
+      password: 'CricketPassword!123',
     });
 
     expect(response.status).toBe(409);
@@ -204,12 +216,12 @@ describe('POST /api/auth/login', () => {
     await request(app).post('/api/auth/signup').send({
       name: 'Virat Fan',
       email: 'virat.fan@example.com',
-      password: 'CoverDrivePassword99',
+      password: 'CoverDrivePassword!99',
     });
 
     const response = await request(app).post('/api/auth/login').send({
       email: '  VIRAT.FAN@example.com ',
-      password: 'CoverDrivePassword99',
+      password: 'CoverDrivePassword!99',
     });
 
     expect(response.status).toBe(200);
@@ -226,16 +238,16 @@ describe('POST /api/auth/login', () => {
     await request(app).post('/api/auth/signup').send({
       name: 'Existing User',
       email: 'existing@example.com',
-      password: 'CorrectPassword123',
+      password: 'CorrectPassword!123',
     });
 
     const wrongPassword = await request(app).post('/api/auth/login').send({
       email: 'existing@example.com',
-      password: 'WrongPassword123',
+      password: 'WrongPassword!123',
     });
     const unknownEmail = await request(app).post('/api/auth/login').send({
       email: 'nobody@example.com',
-      password: 'WrongPassword123',
+      password: 'WrongPassword!123',
     });
 
     expect(wrongPassword.status).toBe(401);
@@ -360,5 +372,134 @@ describe('JWT middleware and role authorization', () => {
     expect(() =>
       signAccessToken({ id: 'u1', email: 'u1@example.com', role: 'fan' }, { secret: '' }),
     ).toThrow(/not properly configured/);
+  });
+});
+
+describe('GET and PATCH /api/auth/me', () => {
+  it('requires authentication and never exposes passwordHash', async () => {
+    const { app } = buildTestHarness();
+
+    const unauthGet = await request(app).get('/api/auth/me');
+    expect(unauthGet.status).toBe(401);
+
+    const unauthPatch = await request(app).patch('/api/auth/me').send({ name: 'New Name' });
+    expect(unauthPatch.status).toBe(401);
+
+    const signup = await request(app).post('/api/auth/signup').send({
+      name: 'Rohit Fan',
+      email: 'rohit.fan@example.com',
+      password: 'ValidPassword!123',
+    });
+    const token = signup.body.token as string;
+
+    const meRes = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${token}`);
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.user.name).toBe('Rohit Fan');
+    expect(meRes.body.user.email).toBe('rohit.fan@example.com');
+    expect(meRes.body.user.role).toBe('fan');
+    expect(meRes.body.user).not.toHaveProperty('passwordHash');
+  });
+
+  it('updates display name only and rejects invalid names or role escalation attempts', async () => {
+    const { app } = buildTestHarness();
+
+    const signup = await request(app).post('/api/auth/signup').send({
+      name: 'Initial Fan',
+      email: 'initial@example.com',
+      password: 'ValidPassword!123',
+    });
+    const token = signup.body.token as string;
+
+    const invalid = await request(app)
+      .patch('/api/auth/me')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: ' ' });
+    expect(invalid.status).toBe(400);
+
+    const updated = await request(app)
+      .patch('/api/auth/me')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: '  Updated Fan Name  ',
+        role: 'admin',
+        email: 'hacker@example.com',
+      });
+    expect(updated.status).toBe(200);
+    expect(updated.body.user.name).toBe('Updated Fan Name');
+    expect(updated.body.user.role).toBe('fan');
+    expect(updated.body.user.email).toBe('initial@example.com');
+    expect(updated.body.user).not.toHaveProperty('passwordHash');
+  });
+});
+
+describe('Strong password policy, rememberMe expiry, forgot-password, and contact', () => {
+  it('rejects weak passwords missing special character or length < 12', async () => {
+    const { app } = buildTestHarness();
+    const res = await request(app).post('/api/auth/signup').send({
+      name: 'Weak Pass',
+      email: 'weak@example.com',
+      password: 'SimplePassword123',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('issues 30d token when rememberMe is true and shorter token when false', async () => {
+    const { app } = buildTestHarness();
+    await request(app).post('/api/auth/signup').send({
+      name: 'Session Fan',
+      email: 'session@example.com',
+      password: 'StrongPassword!123',
+    });
+
+    const shortRes = await request(app).post('/api/auth/login').send({
+      email: 'session@example.com',
+      password: 'StrongPassword!123',
+      rememberMe: false,
+    });
+    const longRes = await request(app).post('/api/auth/login').send({
+      email: 'session@example.com',
+      password: 'StrongPassword!123',
+      rememberMe: true,
+    });
+
+    expect(shortRes.status).toBe(200);
+    expect(longRes.status).toBe(200);
+    expect(shortRes.body.expiresIn).toBe('1h');
+    expect(longRes.body.expiresIn).toBe('30d');
+
+    const shortDecoded = jwt.decode(shortRes.body.token) as { exp: number; iat: number };
+    const longDecoded = jwt.decode(longRes.body.token) as { exp: number; iat: number };
+    expect(longDecoded.exp - longDecoded.iat).toBeGreaterThan(29 * 86_400);
+    expect(shortDecoded.exp - shortDecoded.iat).toBeLessThanOrEqual(3_600);
+  });
+
+  it('returns honest 503 for forgot-password and contact when no email provider is configured', async () => {
+    const { app } = buildTestHarness();
+
+    const forgot = await request(app).post('/api/auth/forgot-password').send({
+      email: 'nobody@example.com',
+    });
+    expect(forgot.status).toBe(503);
+    expect(forgot.body.error.code).toBe('EMAIL_PROVIDER_NOT_CONFIGURED');
+
+    const invalidContact = await request(app).post('/api/contact').send({
+      name: 'A',
+      email: 'bad',
+      subject: 'Hi',
+      message: 'short',
+    });
+    expect(invalidContact.status).toBe(400);
+
+    const contact = await request(app).post('/api/contact').send({
+      name: 'Test Fan',
+      email: 'fan@example.com',
+      subject: 'Scorecard question',
+      message: 'Checking how live scorecards are updated on KrikBuzz.',
+    });
+    expect(contact.status).toBe(503);
+    expect(contact.body.error.code).toBe('EMAIL_PROVIDER_NOT_CONFIGURED');
   });
 });

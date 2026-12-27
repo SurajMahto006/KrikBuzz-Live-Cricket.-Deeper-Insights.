@@ -1,9 +1,13 @@
 import type { Server as HttpServer } from 'node:http';
 import type {
+  BallCommentaryDto,
   ChatMessageDto,
+  InningsSummaryDto,
   MatchBall,
   WsBallMessage,
   WsChatMessage,
+  WsCommentaryMessage,
+  WsInningsSummaryMessage,
   WsMessageEnvelope,
 } from '@krikbuzz/shared';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -27,6 +31,8 @@ export interface WebSocketHub {
   readonly wss: WebSocketServer;
   broadcastBall(ball: MatchBall): void;
   broadcastChat(message: ChatMessageDto): void;
+  broadcastCommentary(commentary: BallCommentaryDto): void;
+  broadcastInningsSummary(summary: InningsSummaryDto): void;
   getClientCount(matchId?: string): number;
   close(): Promise<void>;
 }
@@ -319,6 +325,51 @@ export function attachWebSocketServer(
         matchId: message.matchId,
         timestamp: new Date().toISOString(),
         message,
+      };
+      const serialized = JSON.stringify(event);
+
+      for (const entry of Array.from(room)) {
+        if (entry.socket.readyState !== WebSocket.OPEN) {
+          removeFromRoom(entry);
+          continue;
+        }
+        safeSend(entry.socket, serialized);
+      }
+    },
+
+    broadcastCommentary(commentary) {
+      const room = rooms.get(commentary.matchId);
+      if (!room || room.size === 0) return;
+
+      const event: WsCommentaryMessage = {
+        type: 'commentary',
+        matchId: commentary.matchId,
+        seq: commentary.sequenceNumber,
+        timestamp: new Date().toISOString(),
+        commentary: commentary.text,
+      };
+      const serialized = JSON.stringify(event);
+
+      for (const entry of Array.from(room)) {
+        if (entry.socket.readyState !== WebSocket.OPEN) {
+          removeFromRoom(entry);
+          continue;
+        }
+        safeSend(entry.socket, serialized);
+      }
+    },
+
+    broadcastInningsSummary(summary) {
+      const room = rooms.get(summary.matchId);
+      if (!room || room.size === 0) return;
+
+      const event: WsInningsSummaryMessage = {
+        type: 'innings.summary',
+        matchId: summary.matchId,
+        cycleNumber: summary.cycleNumber,
+        innings: summary.innings,
+        timestamp: new Date().toISOString(),
+        summary,
       };
       const serialized = JSON.stringify(event);
 

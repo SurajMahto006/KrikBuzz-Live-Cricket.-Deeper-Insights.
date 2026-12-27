@@ -1,22 +1,69 @@
-export function BrandMark() {
+import horizontalLogo from '../../assets/krikbuzz-logo-horizontal.png';
+import symbolLogo from '../../assets/krikbuzz-symbol.png';
+
+interface BrandMarkProps {
+  variant?: 'responsive' | 'horizontal' | 'symbol';
+  size?: 'xs' | 'sm' | 'md';
+  showTagline?: boolean;
+}
+
+const HORIZONTAL_HEIGHT = {
+  xs: 'h-5',
+  sm: 'h-7',
+  md: 'h-9',
+};
+
+const SYMBOL_HEIGHT = {
+  xs: 'h-6',
+  sm: 'h-7',
+  md: 'h-8',
+};
+
+export function BrandMark({
+  variant = 'responsive',
+  size = 'md',
+  showTagline = false,
+}: BrandMarkProps) {
+  const horizClass = `${HORIZONTAL_HEIGHT[size]} w-auto shrink-0 object-contain select-none`;
+  const symClass = `${SYMBOL_HEIGHT[size]} w-auto shrink-0 object-contain select-none`;
+
   return (
-    <div className="flex items-center gap-2.5">
-      <div
-        className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/30 bg-accent-muted text-accent"
-        aria-hidden="true"
-      >
-        <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="1.9">
-          <circle cx="12" cy="12" r="8.5" />
-          <path d="M7.2 6.8c2.2 2.4 2.2 8 0 10.4" strokeLinecap="round" strokeDasharray="2 2.2" />
-          <path d="M16.8 6.8c-2.2 2.4-2.2 8 0 10.4" strokeLinecap="round" strokeDasharray="2 2.2" />
-        </svg>
-      </div>
-      <div className="flex items-baseline gap-1.5 leading-none">
-        <span className="text-base font-semibold tracking-tight text-ink">Krikbuzz</span>
-        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">
-          Live
-        </span>
-      </div>
+    <div className="inline-flex shrink-0 items-center">
+      {variant === 'horizontal' ? (
+        <img
+          src={horizontalLogo}
+          alt="KrikBuzz"
+          width={907}
+          height={307}
+          className={horizClass}
+        />
+      ) : variant === 'symbol' ? (
+        <img
+          src={symbolLogo}
+          alt="KrikBuzz"
+          width={290}
+          height={307}
+          className={symClass}
+        />
+      ) : (
+        <>
+          <img
+            src={symbolLogo}
+            alt="KrikBuzz"
+            width={290}
+            height={307}
+            className={`${symClass} sm:hidden`}
+          />
+          <img
+            src={horizontalLogo}
+            alt="KrikBuzz"
+            width={907}
+            height={307}
+            className={`hidden ${horizClass} sm:block`}
+          />
+        </>
+      )}
+      {showTagline ? <span className="sr-only">Live Cricket. Deeper Insights.</span> : null}
     </div>
   );
 }

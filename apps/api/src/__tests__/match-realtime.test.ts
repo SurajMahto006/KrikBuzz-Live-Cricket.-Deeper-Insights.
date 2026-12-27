@@ -55,6 +55,7 @@ function createInMemoryMatchRepository(overrides: Partial<MatchRow> = {}): Match
     firstInningsWickets: null,
     firstInningsLegalBalls: null,
     lastSequenceNumber: 0,
+    cycleNumber: 1,
     resultSummary: null,
     simulatorActive: false,
     simulatorCursor: 0,
@@ -120,6 +121,7 @@ function createInMemoryMatchRepository(overrides: Partial<MatchRow> = {}): Match
           id: `ball-${ballIdCounter}`,
           matchId: current.id,
           sequenceNumber: nextSeq,
+          cycleNumber: current.cycleNumber,
           ...outcome.ball,
           createdAt: new Date(),
         };
@@ -174,6 +176,9 @@ function createInMemoryMatchRepository(overrides: Partial<MatchRow> = {}): Match
           simulatorActive: false,
         });
       });
+    },
+    async resetCycleAtomic() {
+      return null;
     },
   };
 }

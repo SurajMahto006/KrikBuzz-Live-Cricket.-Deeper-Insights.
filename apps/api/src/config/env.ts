@@ -9,10 +9,45 @@ const JwtExpirySchema = z
   .regex(/^\d+[smhd]$/, 'JWT_EXPIRES_IN must be a duration like 15m, 1h, 24h, or 7d')
   .default('1h');
 
+const UrlOriginSchema = z
+  .string()
+  .url('Each FRONTEND_URL entry must be a valid URL')
+  .refine(
+    (value) => value.startsWith('http://') || value.startsWith('https://'),
+    'FRONTEND_URL entries must use http:// or https://',
+  );
+
+/**
+ * Parses comma-separated frontend origins and strips trailing slashes so browser
+ * `Origin` headers match reliably across production, preview, and local URLs.
+ */
+export function parseAllowedOrigins(raw: string): string[] {
+  const entries = raw
+    .split(',')
+    .map((part) => part.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+  if (entries.length === 0) {
+    throw new Error('FRONTEND_URL must include at least one valid origin');
+  }
+
+  return entries.map((entry) => UrlOriginSchema.parse(entry));
+}
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  FRONTEND_URL: z.string().url().default('http://localhost:5173'),
+  FRONTEND_URL: z
+    .string()
+    .default('http://localhost:5173')
+    .refine((value) => {
+      try {
+        parseAllowedOrigins(value);
+        return true;
+      } catch {
+        return false;
+      }
+    }, 'FRONTEND_URL must be one or more comma-separated http(s) URLs'),
   DATABASE_URL: z.string().min(1).optional(),
   DIRECT_URL: z.string().min(1).optional(),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters').optional(),

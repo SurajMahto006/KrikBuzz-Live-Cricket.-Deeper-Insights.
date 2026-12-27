@@ -31,10 +31,12 @@ All responses use `application/json`. Error responses follow the centralized for
   { "email": "fan@example.com", "password": "StrongPassword123", "name": "Fan Name" }
   ```
   - `email`: trimmed, lowercased, valid email (max `254`).
-  - `password`: `8`–`128` characters.
+  - `password`: **12–128 characters**, requiring at least one uppercase letter, lowercase letter, number, and special character (shared `SignupPasswordSchema`).
   - `name`: trimmed, `2`–`100` characters.
   - Caller-supplied `role` is ignored; signup **always** assigns `fan`.
-- **Response (`201 Created`):**
+- **Response (`201 Created`):** `{ token, user, expiresIn }` — never returns `passwordHash`.
+
+*(Additional implemented endpoints as of `2026-12-27`: `GET /api/auth/me`, `PATCH /api/auth/me`, rate-limited `POST /api/auth/forgot-password` / `POST /api/auth/reset-password` / `POST /api/contact` returning `503 EMAIL_PROVIDER_NOT_CONFIGURED` until email is wired, `GET /api/matches/:id/summaries`, `GET /api/external/matches`, `GET /api/external/matches/:slug`, `GET /api/external/matches/:slug/commentary`, and `GET /api/external/players/:slug`.)*
   ```json
   {
     "token": "<jwt-hs256>",
@@ -141,7 +143,22 @@ All responses use `application/json`. Error responses follow the centralized for
   Never exposes `email`, `passwordHash`, or tokens. Broadcasts `{ "type": "chat", "matchId": "...", "timestamp": "...", "message": { ... } }` over `/ws` strictly after DB commit.
 - **Errors:** `400 VALIDATION_ERROR`, `400 INVALID_MATCH_ID`, `401 AUTH_REQUIRED`, `403 FORBIDDEN`, `404 MATCH_NOT_FOUND`, `422 MESSAGE_REJECTED`, `429 RATE_LIMITED`, `503 MODERATION_UNAVAILABLE`.
 
-## 2. Planned Endpoints (Phase 6+)
+### `POST /api/matches/:id/ask`
+- **Auth:** Public.
+- **Status:** **Implemented and verified** (unit tests + live Neon grounded context & missing-key `503` check; live Gemini call pending `GEMINI_API_KEY`).
+- **Request Body:** `{ "question": "How many runs has India scored?" }` (trimmed, `3–400` chars).
+- **Context & Safety:** Built solely from persisted match summary, DB aggregates (`boundaries4`, `boundaries6`, extras, wickets), last `30` balls, prediction count, and top `10` leaderboard entries. **Never** includes chat messages, emails, password hashes, tokens, or secrets. Treats question and context as untrusted data with immutable grounding/refusal rules.
+- **Response (`200 OK`):** `{ "answer": "..." }` (bounded to `600` chars).
+- **Errors:** `400 VALIDATION_ERROR`, `400 INVALID_MATCH_ID`, `404 MATCH_NOT_FOUND`, `503 AI_UNAVAILABLE` (missing key, timeout, non-2xx, or malformed model output).
+
+### `GET /api/matches/:id/summaries`
+- **Auth:** Public.
+- **Status:** **Implemented and verified** (unit tests + live Neon HTTP check; live Gemini narrative generation pending `GEMINI_API_KEY`).
+- **Response (`200 OK`):** `{ "summaries": [ InningsSummaryDto, ... ] }` ordered by `innings ASC` (includes backend-computed score/overs/runRate/overBreakdown/totals/matchSituation plus grounded `headline`, `recap`, `scoringPattern`, `keyMoments`, `assessment`).
+- **Errors:** `400 INVALID_MATCH_ID`, `404 MATCH_NOT_FOUND`.
+- Never exposes API keys, internal prompts, or private user fields.
+
+## 2. Planned Endpoints (Future)
 
 All routes below are **Pending**:
 

@@ -1,30 +1,98 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-canvas: #0b111b;
-  --color-surface: #111a27;
-  --color-surface-elevated: #162131;
-  --color-line: #213044;
-  --color-line-subtle: #192536;
-  --color-ink: #eef2f7;
-  --color-ink-muted: #93a4bc;
-  --color-ink-subtle: #667892;
-  --color-accent: #10b981;
-  --color-accent-hover: #34d399;
-  --color-accent-muted: #0b2d26;
-  --color-danger: #f87171;
-  --color-danger-muted: #2c1418;
-  --color-warning: #fbbf24;
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* KrikBuzz Broadcast — exact Stitch light editorial palette */
+  --color-canvas: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #f1f5f9;
+  --color-surface-navy: #f1f5f9;
+  --color-line: #e2e8f0;
+  --color-line-subtle: #e2e8f0;
+  --color-line-navy: #cbd5e1;
+
+  /* Foreground text hierarchy */
+  --color-ink: #0f172a;
+  --color-ink-muted: #475569;
+  --color-ink-subtle: #64748b;
+
+  /* Primary Broadcast Orange-Amber */
+  --color-ember: #c2410c;
+  --color-ember-soft: #9a3412;
+  --color-ember-deep: #ea580c;
+  --color-ember-dark: #9a3412;
+  --color-ember-muted: #ffedd5;
+
+  /* Supporting slate / broadcast accents */
+  --color-navy: #0f172a;
+  --color-navy-bright: #1e293b;
+  --color-navy-glow: #c2410c;
+
+  /* Secondary Broadcast Emerald (LIVE, verified moderation, winning states) */
+  --color-live: #047857;
+  --color-live-muted: #d1fae5;
+
+  /* Tertiary Wicket Crimson & Extras Amber */
+  --color-danger: #b91c1c;
+  --color-danger-muted: #fee2e2;
+  --color-warning: #b45309;
+  --color-warning-muted: #fef3c7;
+
+  /* Typography — exact Stitch pairing */
+  --font-display: 'Wix Madefor Display', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Spline Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
-  html,
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
   body {
     background-color: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    min-height: 100%;
+    min-height: 100vh;
+    overflow-x: clip;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--color-ember);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean Stitch Broadcast surfaces — crisp tonal contrast + hairline border */
+.hero-spotlight {
+  background-color: #ffffff;
+}
+
+.analyst-spotlight {
+  background-color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -2,8 +2,10 @@
 
 ## 1. Current Status
 
-- **AI Chat Moderation (Phase 5):** **Implemented & verified via unit/mocked-provider tests and fail-closed live Neon check.** Uses Node's built-in `fetch` against Gemini REST `generateContent` (`gemini-2.5-flash`, `x-goog-api-key` header, `4000ms` timeout, `128` max output tokens, strict JSON Zod validation, zero PII). `GEMINI_API_KEY` is currently **not set** in `apps/api/.env`, so non-rule-blocked chat messages explicitly fail closed with HTTP `503 MODERATION_UNAVAILABLE` rather than bypassing moderation.
-- **AI Commentary & Ask the Match (Phase 6):** **Pending.**
+- **AI Chat Moderation (Phase 5):** **Implemented & verified via unit/mocked-provider tests and fail-closed live Neon check.** Uses Node's built-in `fetch` against Gemini REST `generateContent` (`gemini-2.5-flash`, `x-goog-api-key` header, `4000ms` timeout, `128` max output tokens, strict JSON Zod validation, zero PII). `GEMINI_API_KEY` is currently **not set** in `apps/api/.env`, so non-rule-blocked chat messages explicitly fail closed with HTTP `503 MODERATION_UNAVAILABLE`.
+- **AI Ball Commentary (Phase 6):** **Implemented & verified via unit/mocked-provider tests and live Neon unique persistence check.** Fire-and-forget async background task after ball commit (`inFlightBallIds` dedup + DB `ball_id` unique constraint), persisted before WS `type: "commentary"` broadcast, no fake fallback text on failure (`5000ms` timeout, `120` max output tokens, `<= 280` chars).
+- **Ask the Match (Phase 6):** **Implemented & verified via unit/mocked-provider tests and live Neon context/503 check.** Grounded solely in bounded match/ball/prediction/leaderboard context (no chat messages, no PII), prompt-injection hardened, fails closed with `503 AI_UNAVAILABLE` (`5000ms` timeout, `256` max output tokens, `<= 600` chars).
+- **AI Match Analyst — Automated Innings Recap (Phase 9):** **Implemented & verified via unit/mocked-provider tests and live Neon unique/endpoint/recovery checks.** Triggered asynchronously after `INNINGS_BREAK` (innings `1`) or `COMPLETED` (innings `2`), uses backend-computed `innings-stats.ts` facts only, verifies every `keyMoments[].seq` against persisted balls, persists to `innings_summaries` (`@@unique([matchId, innings])`) before broadcasting WS `type: "innings.summary"`, and recovers missing summaries on server startup. Live Gemini call pending `GEMINI_API_KEY`.
 
 ## 2. Planned AI Capabilities
 

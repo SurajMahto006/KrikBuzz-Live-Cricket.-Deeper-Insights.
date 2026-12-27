@@ -1,14 +1,11 @@
-import { AppShell } from './components/layout/AppShell';
-import { useApiHealth } from './hooks/useApiHealth';
-import { LandingPage } from './pages/LandingPage';
+import { AuthProvider } from './context/AuthContext';
+import { MatchCentrePage } from './pages/MatchCentrePage';
 
 export function App() {
-  const health = useApiHealth();
-
   return (
-    <AppShell apiStatus={health.status}>
-      <LandingPage health={health} />
-    </AppShell>
+    <AuthProvider>
+      <MatchCentrePage />
+    </AuthProvider>
   );
 }
 

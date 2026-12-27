@@ -47,6 +47,7 @@ function createMemoryMatchRepo(): MatchRepository & {
     firstInningsWickets: null,
     firstInningsLegalBalls: null,
     lastSequenceNumber: 0,
+    cycleNumber: 1,
     resultSummary: null,
     simulatorActive: false,
     simulatorCursor: 0,
@@ -97,6 +98,7 @@ function createMemoryMatchRepo(): MatchRepository & {
         id: `b-${seqId}`,
         matchId: current.id,
         sequenceNumber: nextSeq,
+        cycleNumber: current.cycleNumber,
         ...outcome.ball,
         createdAt: new Date(),
       };
@@ -141,6 +143,9 @@ function createMemoryMatchRepo(): MatchRepository & {
         simulatorLeaseUntil: null,
         simulatorActive: false,
       });
+    },
+    async resetCycleAtomic() {
+      return null;
     },
   };
 }

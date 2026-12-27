@@ -79,6 +79,7 @@ function createMemoryPredictionRepo() {
         id: `pred-${seq}`,
         matchId: data.matchId,
         userId: data.userId,
+        cycleNumber: 1,
         innings: data.innings,
         over: data.over,
         bucket: data.bucket,
@@ -385,9 +386,9 @@ describe('POST /api/matches/:id/predictions & GET /api/matches/:id/leaderboard',
     expect(afterComplete.status).toBe(200);
     const lbAfter = LeaderboardResponseSchema.parse(afterComplete.body).leaderboard;
     expect(lbAfter).toEqual([
-      { rank: 1, userId: 'fan-1', displayName: 'Aarav', totalPoints: 10, correctPredictions: 1, totalPredictions: 1 },
-      { rank: 2, userId: 'fan-2', displayName: 'Meera', totalPoints: 3, correctPredictions: 0, totalPredictions: 1 },
-      { rank: 3, userId: 'fan-3', displayName: 'Kabir', totalPoints: 0, correctPredictions: 0, totalPredictions: 1 },
+      { rank: 1, userId: 'fan-1', displayName: 'Aarav', totalPoints: 10, correctPredictions: 1, totalPredictions: 1, cyclesPlayed: 1, latestCycle: 1 },
+      { rank: 2, userId: 'fan-2', displayName: 'Meera', totalPoints: 3, correctPredictions: 0, totalPredictions: 1, cyclesPlayed: 1, latestCycle: 1 },
+      { rank: 3, userId: 'fan-3', displayName: 'Kabir', totalPoints: 0, correctPredictions: 0, totalPredictions: 1, cyclesPlayed: 1, latestCycle: 1 },
     ]);
   });
 });

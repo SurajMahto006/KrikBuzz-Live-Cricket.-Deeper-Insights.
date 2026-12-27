@@ -6,15 +6,24 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', 'apps/api/prisma/**'],
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      '**/coverage/**',
+      'apps/api/prisma/**',
+      'playwright-report/**',
+      'test-results/**',
+      'e2e/artifacts/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['apps/api/src/**/*.ts', 'packages/shared/src/**/*.ts'],
+    files: ['apps/api/src/**/*.ts', 'packages/shared/src/**/*.ts', 'e2e/**/*.ts', 'playwright.config.ts'],
     languageOptions: {
       globals: {
         ...globals.node,
+        ...globals.browser,
       },
     },
     rules: {

@@ -10,6 +10,7 @@ import {
 import type { DeliveryInput } from './scoring.js';
 
 export type BallBroadcastListener = (ball: MatchBall) => void;
+export type InningsEndedListener = (match: MatchSummary, innings: number) => void;
 
 export interface MatchService {
   listMatches(): Promise<MatchSummary[]>;
@@ -22,16 +23,22 @@ export interface MatchService {
     options?: RecordBallOptions,
   ): Promise<{ match: MatchSummary; ball: MatchBall }>;
   setBallListener(listener: BallBroadcastListener | null): void;
+  setInningsEndedListener(listener: InningsEndedListener | null): void;
 }
 
 export function createMatchService(
   repository: MatchRepository = prismaMatchRepository,
 ): MatchService {
   let onBallCommitted: BallBroadcastListener | null = null;
+  let onInningsEnded: InningsEndedListener | null = null;
 
   return {
     setBallListener(listener) {
       onBallCommitted = listener;
+    },
+
+    setInningsEndedListener(listener) {
+      onInningsEnded = listener;
     },
 
     async listMatches() {
@@ -72,6 +79,16 @@ export function createMatchService(
           onBallCommitted(ball);
         } catch (err) {
           console.error('[match] Ball broadcast listener error:', err);
+        }
+      }
+
+      const innings1Ended = match.status === 'INNINGS_BREAK' && ball.innings === 1;
+      const innings2Ended = match.status === 'COMPLETED' && ball.innings === 2;
+      if ((innings1Ended || innings2Ended) && onInningsEnded) {
+        try {
+          onInningsEnded(match, ball.innings);
+        } catch (err) {
+          console.error('[match] Innings-ended listener error:', err);
         }
       }
 

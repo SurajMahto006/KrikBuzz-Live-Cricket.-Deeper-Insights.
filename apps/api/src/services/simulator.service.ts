@@ -14,6 +14,11 @@ export interface SimulatorOptions {
   ownerId?: string;
   repository?: MatchRepository;
   matchService: MatchService;
+  /** Enables automatic continuous looping strictly for the `demo` match. */
+  loop?: boolean;
+  /** Brief visible window after COMPLETED before starting the next demo cycle. */
+  postCompletionCooldownMs?: number;
+  now?: () => number;
 }
 
 export interface MatchSimulator {
@@ -32,10 +37,14 @@ export function createMatchSimulator(options: SimulatorOptions): MatchSimulator 
   const ownerId = options.ownerId ?? `sim-${randomUUID()}`;
   const repository = options.repository ?? prismaMatchRepository;
   const service = options.matchService;
+  const shouldLoop = Boolean(options.loop) && matchId === DEMO_MATCH_ID;
+  const postCompletionCooldownMs = options.postCompletionCooldownMs ?? 5_000;
+  const now = options.now ?? Date.now;
 
   let timer: NodeJS.Timeout | null = null;
   let running = false;
   let tickInProgress = false;
+  const completedSeenAtByCycle = new Map<number, number>();
 
   async function runSingleTick(): Promise<MatchBall | null> {
     if (tickInProgress) {
@@ -44,17 +53,58 @@ export function createMatchSimulator(options: SimulatorOptions): MatchSimulator 
     tickInProgress = true;
 
     try {
-      const leased = await repository.acquireSimulatorLease(matchId, ownerId, leaseMs);
+      const leased = await repository.acquireSimulatorLease(
+        matchId,
+        ownerId,
+        leaseMs,
+        shouldLoop ? { allowCompleted: true } : undefined,
+      );
       if (!leased) {
         return null;
       }
 
-      if (leased.status === 'COMPLETED' || leased.status === 'ABANDONED') {
+      if (leased.status === 'ABANDONED') {
         await repository.releaseSimulatorLease(matchId, ownerId);
         return null;
       }
 
-      const cursor = leased.simulatorCursor;
+      const needsCycleReset =
+        leased.status === 'COMPLETED' || leased.simulatorCursor >= deliveries.length;
+
+      let cursor = leased.simulatorCursor;
+      if (needsCycleReset) {
+        if (!shouldLoop) {
+          await repository.releaseSimulatorLease(matchId, ownerId);
+          return null;
+        }
+
+        // Preserve a brief visible COMPLETED window without relying on @updatedAt
+        // (which acquireSimulatorLease refreshes on every tick).
+        if (leased.status === 'COMPLETED' && postCompletionCooldownMs > 0) {
+          const seenAt = completedSeenAtByCycle.get(leased.cycleNumber);
+          if (seenAt === undefined) {
+            completedSeenAtByCycle.set(leased.cycleNumber, now());
+            await repository.releaseSimulatorLease(matchId, ownerId);
+            return null;
+          }
+          if (now() - seenAt < postCompletionCooldownMs) {
+            await repository.releaseSimulatorLease(matchId, ownerId);
+            return null;
+          }
+        }
+
+        const reset = await repository.resetCycleAtomic(matchId, ownerId, leased.cycleNumber);
+        if (!reset) {
+          await repository.releaseSimulatorLease(matchId, ownerId);
+          return null;
+        }
+        completedSeenAtByCycle.delete(leased.cycleNumber);
+        cursor = reset.simulatorCursor;
+        console.log(
+          `[simulator:${matchId}] Started cycle ${reset.cycleNumber} (preserving seq > ${reset.lastSequenceNumber})`,
+        );
+      }
+
       const delivery = deliveries[cursor];
       if (!delivery) {
         await repository.releaseSimulatorLease(matchId, ownerId);

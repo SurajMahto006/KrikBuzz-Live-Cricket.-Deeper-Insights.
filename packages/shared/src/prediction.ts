@@ -17,6 +17,7 @@ export const PredictionDtoSchema = z.object({
   id: z.string(),
   matchId: z.string(),
   userId: z.string(),
+  cycleNumber: z.number().int().positive().default(1),
   innings: z.number().int().min(1).max(2),
   over: z.number().int().nonnegative(),
   bucket: PredictionBucketSchema,
@@ -42,6 +43,8 @@ export const LeaderboardEntrySchema = z.object({
   totalPoints: z.number().int().nonnegative(),
   correctPredictions: z.number().int().nonnegative(),
   totalPredictions: z.number().int().nonnegative(),
+  cyclesPlayed: z.number().int().positive().default(1),
+  latestCycle: z.number().int().positive().default(1),
 });
 export type LeaderboardEntry = z.infer<typeof LeaderboardEntrySchema>;
 
