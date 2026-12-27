@@ -31,26 +31,27 @@ Last audited: `2026-12-27` (Final GitHub & Deployment Readiness)
 - **`.gitignore`:** Verified `.env`, `.env.local`, `apps/api/.env`, and `apps/web/.env` are ignored.
 - **Secret scan:** Passed across source, docs, SQL migrations, `.prisma`, and `.example` (`NO_SECRET_PATTERNS_FOUND`).
 - **Frontend env exposure:** Only `VITE_API_URL` and `VITE_WS_URL` read in `apps/web/src/config/env.ts`; zero backend secrets or hardcoded `localhost` URLs in `apps/web/src/`.
-- **CORS:** `apps/api/src/app.ts` sets `origin: env.FRONTEND_URL, credentials: true`. Single origin only; must be explicitly set to the deployed HTTPS frontend URL in production (default is `http://localhost:5173`).
-- **WebSocket Origin check:** `/ws` does not restrict the HTTP `Origin` header (supports raw evaluator scripts). Consider origin allowlisting only if browser-only restriction is required and evaluator scripts aren't affected.
+- **CORS:** `apps/api/src/app.ts` validates comma-separated `FRONTEND_URL` origins (trailing slashes normalized) with `credentials: true` — no wildcard `*`. Set to `https://krikbuzz-live-cricket-deeper-insigh.vercel.app` (plus preview/local URLs if needed).
 - **Known limitations:**
-  - `GEMINI_API_KEY` is unset in `apps/api/.env` (live AI features return honest `503` / skip commentary).
+  - Email delivery (`forgot-password`, `reset-password`, `contact`) returns honest `503 EMAIL_PROVIDER_NOT_CONFIGURED` until an email provider is configured.
+  - Persistent avatar object storage is not configured; initials avatars are shown.
+  - SportScore free tier returns today's schedule only, numeric over breakdowns without text ball-by-ball commentary, and player bios without full career averages/economy.
   - No `GET /api/matches/:id/chat` history endpoint (chat shows messages received live in the active WS session).
-  - Rate limiter (`5 / 10s`) and commentary `inFlightBallIds` dedup are process-local (single-instance deployment).
-  - `apps/api/.env` pooled `DATABASE_URL` omits `&pgbouncer=true` (add before high-concurrency load).
-  - `npm audit` reports `8` existing vulnerabilities (`1` moderate, `5` high, `2` critical) across `zod`, `vitest`/`tinypool`, and `prisma` CLI transitive packages — deliberately left untouched (no blind major upgrades).
-  - Uncommitted work: Phases 2–8 changes are in the working tree (only Phase 1 and P0 are committed).
+  - Rate limiters, SportScore caches, external AI commentary cache, and commentary `inFlightBallIds` dedup are process-local (single-instance deployment).
+  - `npm audit` findings noted earlier remain unforced (no blind major upgrades).
 
 ## 3. Production Deployment Requirements
 
-1. **Database:** Provision Neon/PostgreSQL with pooled `DATABASE_URL` (with `sslmode=require&pgbouncer=true`) and direct `DIRECT_URL` (with `sslmode=require`). Run `npm run prisma:migrate:deploy`.
-2. **Backend (`apps/api`):**
-   - Set `NODE_ENV=production`, `PORT`, `FRONTEND_URL` (exact HTTPS origin of deployed frontend), `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` (`>= 32` random chars), `JWT_EXPIRES_IN`, `BCRYPT_ROUNDS=12`, `SIMULATOR_ENABLED=true`, `SIMULATOR_INTERVAL_MS=2500`, `GEMINI_API_KEY`.
-   - Build & start: `npm run build` then `node apps/api/dist/server.js`.
-   - Ensure the hosting platform supports long-lived WebSocket upgrades on `/ws` and single-instance execution (or add shared state before scaling horizontally).
-3. **Frontend (`apps/web`):**
-   - Set `VITE_API_URL=https://<api-host>` and `VITE_WS_URL=wss://<api-host>` at build time.
-   - Serve `apps/web/dist/` over HTTPS with SPA fallback to `index.html`.
+1. **Database:** Neon PostgreSQL with pooled `DATABASE_URL` (`sslmode=require&pgbouncer=true`) and direct `DIRECT_URL` (`sslmode=require`). Apply migrations with `npm run prisma:migrate:deploy`.
+2. **Backend (`apps/api` on Render, Node.js `22 LTS`):**
+   - Root Directory: `.`
+   - Build Command: `npm install --include=dev && npm run build:shared && npm run build:api` (`build:api` runs `prisma generate` before `tsc`).
+   - Start Command: `npm run prisma:migrate:deploy && npm run start --workspace=@krikbuzz/api`
+   - Env vars: `NODE_ENV=production`, `PORT`, `FRONTEND_URL`, `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` (`>= 32` random chars), `JWT_EXPIRES_IN=1h`, `BCRYPT_ROUNDS=12`, `SIMULATOR_ENABLED=true`, `SIMULATOR_INTERVAL_MS=2500`, `GEMINI_API_KEY`.
+3. **Frontend (`apps/web` on Vercel):**
+   - Live URL: `https://krikbuzz-live-cricket-deeper-insigh.vercel.app/`
+   - Configured via root [vercel.json](../vercel.json): `Root Directory: .`, `Build Command: npm run build:shared && npm run build:web`, `Output Directory: apps/web/dist`.
+   - Env vars: `VITE_API_URL=https://<render-service>.onrender.com`, optional `VITE_WS_URL=wss://<render-service>.onrender.com`.
 4. **Admin account:** Provision out-of-band via operator SQL update after signing up normally (see [DATABASE_DESIGN.md](DATABASE_DESIGN.md#3-safe-admin-provisioning)). Never hardcode credentials.
 
 ## 4. Final Evaluator Walkthrough Sequence

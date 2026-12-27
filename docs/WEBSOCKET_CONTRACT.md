@@ -3,28 +3,39 @@
 ## Required Endpoint
 
 ```text
-ws://<host>:<port>/ws?matchId=<id>&since=<seq>
+wss://<api-host>/ws?matchId=<id>&since=<seq>
 ```
 
-Krikbuzz Live uses the native **`ws`** library attached directly to the Node.js `http.Server`. It intentionally does **not** use Socket.IO on `/ws`, because the India AI Open evaluator expects standard RFC 6455 WebSocket connections exchanging JSON text frames.
+KrikBuzz uses the native **`ws`** library attached directly to the Node.js `http.Server`. It intentionally does **not** use Socket.IO on `/ws`, because standard RFC 6455 WebSocket clients exchange plain JSON text frames directly.
 
 ## Query Parameters
 
 | Parameter | Type | Description |
 | --- | --- | --- |
-| `matchId` | string (optional in Phase 1) | Identifier of the match stream to subscribe to. |
-| `since` | non-negative integer (optional) | Last ball `sequenceNumber` received by the client; used in Phase 2+ to replay missed events from PostgreSQL. |
+| `matchId` | string (required) | Alphanumeric, hyphen, or underscore (`1–64` chars). Match stream to subscribe to. |
+| `since` | non-negative integer (optional) | Last ball `sequenceNumber` received; triggers ordered PostgreSQL replay (`sequenceNumber > since`) with gap-free live handoff. |
 
-## Message Envelope
+## Event Types
 
-All JSON messages follow the shared `WsMessageEnvelope` type in `packages/shared/src/domain.ts`:
+All messages are UTF-8 JSON text frames emitted by `apps/api/src/ws/server.ts`:
+
+| Event `type` | Purpose | Key Fields |
+| --- | --- | --- |
+| `connection.ack` | Sent immediately after connection validation | `type`, `matchId`, `seq`, `timestamp`, `payload: { status: "connected", since }` |
+| `ball` | Persisted delivery (replay or live) | `type`, `matchId`, `seq`, `timestamp`, `payload: MatchBall` |
+| `chat` | Post-commit moderated fan chat message | `type`, `matchId`, `timestamp`, `message: ChatMessageDto` |
+| `commentary` | Async persisted AI commentary for a ball | `type`, `matchId`, `seq`, `timestamp`, `commentary: string` |
+| `innings.summary` | Persisted AI Match Analyst innings recap | `type`, `matchId`, `cycleNumber`, `innings`, `timestamp`, `summary: InningsSummaryDto` |
+| `error` | Validation, malformed JSON, or replay failure | `type`, `matchId?`, `timestamp`, `payload: { code, message }` |
+
+## Connection Ack Example
 
 ```json
 {
   "type": "connection.ack",
-  "matchId": "match-1",
+  "matchId": "demo",
   "seq": 12,
-  "timestamp": "2026-12-26T14:15:00.000Z",
+  "timestamp": "2026-12-27T12:00:00.000Z",
   "payload": {
     "status": "connected",
     "since": 12
@@ -32,6 +43,9 @@ All JSON messages follow the shared `WsMessageEnvelope` type in `packages/shared
 }
 ```
 
-## Phase 1 Scope
+## Replay & Live Handoff Guarantee
 
-Phase 1 only attaches the `/ws` endpoint, parses `matchId` and `since`, and sends `connection.ack`. Match-scoped rooms, ordered ball broadcasting, reconnect replay from PostgreSQL, and fan chat messages will be implemented in later phases.
+1. Client is registered in the match room with `replaying = true` and `liveBuffer = []` **before** awaiting `getBallsSince(matchId, since)`.
+2. Any live `ball` events arriving during the async replay query are buffered in `liveBuffer`.
+3. Replay results and buffered frames are merged by `seq`, sorted ascending, and emitted strictly for `seq > lastSentSeq` before flipping `replaying = false`.
+4. Match rooms isolate broadcasts per `matchId`, send errors are isolated per socket, and a `30s` ping/pong heartbeat removes stale connections.
