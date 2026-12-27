@@ -261,8 +261,9 @@ Full contracts: [docs/API_CONTRACT.md](docs/API_CONTRACT.md) and [docs/WEBSOCKET
 
 ### 1. Deploy Backend (`apps/api`) — Railway / Render
 
+- **Node.js Version:** Pinned to **22 LTS** via `.node-version` and `engines.node` (`22.x`).
 - **Root Directory:** `.` *(repository root so npm workspaces link `@krikbuzz/shared`)*
-- **Build Command:** `npm install && npm run build:shared && npm run build:api && npm run prisma:generate`
+- **Build Command:** `npm install --include=dev && npm run build:shared && npm run build:api` *(note: `build:api` automatically runs `prisma generate` before `tsc`)*
 - **Start Command:** `npm run prisma:migrate:deploy && npm run start --workspace=@krikbuzz/api`
 - **Health Check:** `/api/health` → `200 {"status":"ok"}`
 - Set `NODE_ENV=production`, `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` (`>= 32` chars), `FRONTEND_URL`, `GEMINI_API_KEY`, `SIMULATOR_ENABLED=true`, and `SIMULATOR_INTERVAL_MS=2500`.
